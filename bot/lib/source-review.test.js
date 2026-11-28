@@ -219,6 +219,23 @@ test('does not count generic season hype as writeup evidence', () => {
   ]);
 });
 
+test('preserves decimal averages while still removing numbered bullet markers', () => {
+  const averages = structuredClone(packet);
+  averages.analysis.extraction.plays = undefined;
+  averages.analysis.extraction.selection = 'Amen Thompson Over 15.5 Points';
+  averages.analysis.extraction.line = '15.5';
+  averages.analysis.extraction.source_claims = [
+    '16.4 PPG season average',
+    '18.7 PPG in favorable restricted-area matchups',
+    '1. Opponent allows points in the paint'
+  ];
+  assert.deepEqual(sourceEvidence(averages), [
+    '16.4 PPG season average',
+    '18.7 PPG in favorable restricted-area matchups',
+    'Opponent allows points in the paint'
+  ]);
+});
+
 test('does not count promotional copy as regular writeup breakdowns', () => {
   const malformed = {
     ...packet,

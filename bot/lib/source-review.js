@@ -276,7 +276,9 @@ function cleanEvidenceClaim(claim) {
   let text = String(claim || '')
     .replace(/\r?\n+/g, ' ')
     .replace(/^(?:\s*(?:[-•*]|\d+[.)])\s*)?✅\s*/, '')
-    .replace(/^(?:\s*(?:[-•*]|\d+[.)])\s*)/, '')
+    // A numbered bullet needs whitespace after its marker. Without that,
+    // "16.4 PPG" loses "16." and publishes the false claim "4 PPG".
+    .replace(/^\s*(?:[-•*]\s+|\d+[.)]\s+)/, '')
     .trim()
     .replace(/[.\s]+$/, '');
   // Supporting research is stored with its source URL for audit, but Kobe's
