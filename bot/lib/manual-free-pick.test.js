@@ -49,6 +49,20 @@ test('indexes a manual basketball points pick without NFL metadata', () => {
   assert.equal(result.row.selection, 'Walker Kessler Over 15.5 Points');
 });
 
+test('indexes Kobe’s bold Discord free pick and ignores formatting on the matchup heading', () => {
+  const result = manualFreePickRecord({
+    id: 'nov28', channelId: 'free', author: { id: 'kobe', bot: false },
+    createdAt: new Date('2026-11-28T16:04:00Z'),
+    content: `**Amen Thompson Over 15.5 Points (-120)**\n\n- 10/18 games over this line this season\n- 16.4 PPG season average\n\n**Matchup vs. Philadelphia:**\n- PHI allowing the most field goals made within 10 feet over L10`
+  }, { operatingDate: () => '2026-11-28', guildId: 'guild', channelId: 'free', approverIds: new Set(['kobe']) });
+  assert.equal(result.row.selection, 'Amen Thompson Over 15.5 Points');
+  assert.equal(result.row.published_line, '15.5');
+  assert.equal(result.row.published_odds_american, '-120');
+  assert.equal(result.row.sport, 'basketball');
+  assert.equal(result.row.event, 'Matchup vs. Philadelphia');
+  assert.equal(result.packet.approval.exact_evidence.length, 3);
+});
+
 test('rejects bots, unauthorized authors, wrong channels, thin posts and missing odds', () => {
   const options = { operatingDate: () => '2026-09-20', guildId: 'guild', channelId: 'free', approverIds: new Set(['kobe']) };
   const base = { id: '123', channelId: 'free', content, createdAt: new Date(), author: { id: 'kobe', bot: false } };
