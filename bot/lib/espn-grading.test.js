@@ -139,6 +139,27 @@ test('repairs old manual basketball metadata and grades a unique same-day player
   assert.match(grade.outcome, /2 points/);
 });
 
+test('grades a manual NBA pick with a one-team matchup heading only after exact player and opponent match', async () => {
+  const game = { id: 'nba-amen', date: '2026-11-28T22:00:00Z', status: { type: { completed: true } },
+    competitions: [{ competitors: [
+      { team: { displayName: 'Houston Rockets', location: 'Houston' } },
+      { team: { displayName: 'Philadelphia 76ers', location: 'Philadelphia' } },
+    ] }] };
+  const box = { header: { competitions: [{ id: game.id, status: { type: { completed: true } } }] },
+    boxscore: { players: [{ statistics: [{ keys: ['points'],
+      athletes: [{ athlete: { displayName: 'Amen Thompson' }, stats: ['20'] }] }] }] } };
+  const fetchImpl = async url => new Response(JSON.stringify(url.includes('/summary?') ? box
+    : { events: url.includes('/basketball/nba/') ? [game] : [] }));
+  const row = { pick_id: 'discord-manual-free-1576267517561671785', operating_date: '2026-11-28',
+    published_at: '2026-11-28T16:04:00Z', sport: 'basketball', league: '',
+    event: 'Matchup vs. Philadelphia', selection: 'Amen Thompson Over 15.5 Points', result: 'PENDING' };
+  const grade = await gradePickFromEspn(row, { fetchImpl });
+  assert.equal(grade.status, 'GRADED', grade.reason);
+  assert.equal(grade.result, 'W');
+  assert.equal((await gradePickFromEspn({ ...row, event: 'Matchup vs. Boston' }, { fetchImpl })).status, 'PENDING');
+  assert.equal((await gradePickFromEspn({ ...row, selection: 'Other Player Over 15.5 Points' }, { fetchImpl })).status, 'PENDING');
+});
+
 test('grades NBA three-pointers made from the exact final ESPN made-attempted stat', async () => {
   const game = {
     id: '401909913', date: '2026-11-03T01:00:00Z', status: { type: { completed: true } },

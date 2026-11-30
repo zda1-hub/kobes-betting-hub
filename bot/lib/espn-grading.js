@@ -378,7 +378,11 @@ async function resolveStraightWager(row, fetchImpl) {
 }
 
 async function resolvePlayerWager(row, fetchImpl) {
-  if (row.event || !/\b(?:over|under|anytime|1st TD|first TD|first touchdown)\b|\s\d+\+\s/i.test(row.selection || '')) return null;
+  // A manual pick may say "Matchup vs. Philadelphia" without naming both
+  // teams. Treat that as an opponent constraint, then require one exact player
+  // in one same-day official box score across the supported leagues.
+  const opponent = String(row.event || '').match(/^matchup\s+vs\.?\s+(.+?)\s*:?$/i)?.[1]?.trim();
+  if ((row.event && !opponent) || !/\b(?:over|under|anytime|1st TD|first TD|first touchdown)\b|\s\d+\+\s/i.test(row.selection || '')) return null;
   const player = selectedPlayerName(row);
   if (player.length < 5 && !/^[A-Z]{3,4}$/.test(selectedPlayerPrefix(row))) return null;
   const known = leagueFor(row);
@@ -396,9 +400,13 @@ async function resolvePlayerWager(row, fetchImpl) {
       // Complete cross-league scan, bounded to 100 events total. The full Division I
       // slate commonly exceeds 40; never discard uniqueness checking or use only
       // the first league. Larger slates still require exact event identity.
-      if (scheduled > 100) return null;
+      if (!opponent && scheduled > 100) return null;
+      if (opponent && events.length >= (league === LEAGUES.ncaab ? 1000 : 100)) return null;
       for (const event of events) {
         if (!event.id) continue;
+        if (opponent && !(event.competitions?.[0]?.competitors || []).some(({ team }) =>
+          [team?.displayName, team?.shortDisplayName, team?.location, team?.name, team?.abbreviation]
+            .some(name => words(name).includes(words(opponent))))) continue;
         const summary = await getJson(`${ESPN_BASE_URL}/${league.path}/summary?event=${event.id}`, fetchImpl);
         const matches = [...new Set(athleteEntries(summary).filter(entry => exactPlayerEntryMatches(selectedPlayerPrefix(row), entry, league)).map(entry => entry.name))];
         if (matches.length === 1) candidates.push({ league, event, summary, market: row.market, selection: row.selection.replace(selectedPlayerPrefix(row), matches[0]) });
