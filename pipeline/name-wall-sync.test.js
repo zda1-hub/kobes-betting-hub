@@ -21,6 +21,8 @@ test('paid spot query includes existing paid VIPs while referral tiers remain la
   assert.doesNotMatch(queries[1].sql,/b\.occurred_at >= \$1/);
   assert.deepEqual(queries[1].args,[start]);
   assert.match(queries[2].sql,/membership_customers/);
+  assert.match(queries[2].sql,/membership_checkout_associations/);
+  assert.match(queries[2].sql,/raw_metadata->>'discord_user_id'/);
   assert.match(queries[2].sql,/MIN\(b\.occurred_at\)/);
   assert.doesNotMatch(queries[1].sql,/cancel_at_period_end=false/);
   assert.doesNotMatch(queries[2].sql,/cancel_at_period_end=false/);
