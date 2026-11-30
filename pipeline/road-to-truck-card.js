@@ -77,10 +77,10 @@ async function renderDailyCard({ day, spot, wallNames = [], topRef = null,
   ]);
   const fontUrl = `data:font/ttf;base64,${font.toString('base64')}`;
   const logoUrl = `data:image/png;base64,${logo.toString('base64')}`;
-  const names=wallNames.slice(0,8).map(name=>String(name).slice(0,20));
-  const nameLines=names.map((name,index)=>`<text x="${index<4?82:548}" y="${1054+(index%4)*43}" fill="${name.startsWith('member #')?'#aab2bf':'#fff'}" font-size="29" font-weight="700">${esc(name)}</text>`).join('');
-  const more=spot>names.length?`<text x="548" y="1230" fill="#4da3ff" font-size="26" font-weight="700">+${spot-names.length} more</text>`:'';
-  const topLine=topRef?`<text x="82" y="1260" fill="#4da3ff" font-size="25" font-weight="700">top verified referrer this week: ${esc(String(topRef).slice(0,20))}</text>`:'';
+  const names=wallNames.slice(0,12).map(name=>String(name).slice(0,20));
+  const nameLines=names.map((name,index)=>`<text x="${index<6?82:548}" y="${1046+(index%6)*34}" fill="${name.startsWith('member #')?'#aab2bf':'#fff'}" font-size="25" font-weight="700">${esc(name)}</text>`).join('');
+  const more=spot>names.length?`<text x="548" y="1250" fill="#4da3ff" font-size="26" font-weight="700">+${spot-names.length} more</text>`:'';
+  const topLine=topRef&&spot<=12?`<text x="82" y="1260" fill="#4da3ff" font-size="25" font-weight="700">top verified referrer this week: ${esc(String(topRef).slice(0,20))}</text>`:'';
   const percent = Math.min(100, spot / 200 * 100);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
     <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0c0f" stop-opacity=".65"/><stop offset=".48" stop-color="#0b0c0f" stop-opacity=".08"/><stop offset="1" stop-color="#0b0c0f" stop-opacity="1"/></linearGradient>

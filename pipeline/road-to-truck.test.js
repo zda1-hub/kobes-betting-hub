@@ -151,6 +151,9 @@ test('daily card requires the credited real photo and uses the launch day',async
     assert.equal(card.day,2);
     assert.equal(card.visibleNames.length,7);
     assert.equal((await sharp(card.png).metadata()).width,1080);
+    const allNames=Array.from({length:11},(_,i)=>`VIP ${i+1}`);
+    const fullCard=await renderDailyCard({day:2,spot:11,wallNames:allNames});
+    assert.deepEqual(fullCard.visibleNames,allNames);
   } finally { await fs.rm(temp,{recursive:true,force:true}); }
 });
 test('daily caption skips no-change days and rotates hooks without repeats inside seven days',()=>{

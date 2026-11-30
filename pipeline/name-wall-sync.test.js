@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceRows } = require('./name-wall-sync');
+const { sourceRows, guildMember } = require('./name-wall-sync');
 
 test('paid spot query includes existing paid VIPs while referral tiers remain launch-only', async () => {
   const queries=[];
@@ -22,4 +22,17 @@ test('paid spot query includes existing paid VIPs while referral tiers remain la
   assert.deepEqual(queries[1].args,[start]);
   assert.match(queries[2].sql,/membership_customers/);
   assert.match(queries[2].sql,/MIN\(b\.occurred_at\)/);
+  assert.doesNotMatch(queries[1].sql,/cancel_at_period_end=false/);
+  assert.doesNotMatch(queries[2].sql,/cancel_at_period_end=false/);
+});
+test('paid VIP name lookup uses the verified KBH guild when the cron lacks DISCORD_GUILD_ID',async()=>{
+  let url;
+  const member=await guildMember({DISCORD_TOKEN:'test'},'123456789012345678',async requested=>{
+    url=requested;
+    return {ok:true,json:async()=>({nick:'VIP display name'})};
+  });
+  assert.equal(url,'https://discord.com/api/v10/guilds/1215407647155683358/members/123456789012345678');
+  assert.equal(member.nick,'VIP display name');
+  await assert.rejects(()=>guildMember({DISCORD_TOKEN:'test'},'123456789012345678',
+    async()=>({ok:false,status:403})),/lookup failed \(403\)/);
 });

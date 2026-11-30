@@ -26,14 +26,15 @@ async function state(db) { return db.prepare('SELECT * FROM name_wall_state WHER
 async function paidVipRows(db) {
   const {results}=await db.prepare(`SELECT p.first_paid_at,p.display_name,
     t.display_name AS chosen_name,t.name_set_at,o.user_id AS hidden,
-    v.opted_in_at,ROW_NUMBER() OVER (ORDER BY p.first_paid_at,p.customer_id) AS ordinal
-    FROM wall_paid_vips p LEFT JOIN wall_paid_vip_optin v ON v.user_id=p.discord_id
+    ROW_NUMBER() OVER (ORDER BY p.first_paid_at,p.customer_id) AS ordinal
+    FROM wall_paid_vips p
     LEFT JOIN referral_tiers t ON t.user_id=p.discord_id
     LEFT JOIN name_wall_optout o ON o.user_id=p.discord_id
     ORDER BY p.first_paid_at DESC,p.customer_id DESC`).all();
-  return results.map(row=>({name:row.opted_in_at&&!row.hidden
+  // Current paid VIPs appear by Discord display name unless they used /wallhide.
+  return results.map(row=>({name:!row.hidden
     ?(row.name_set_at?row.chosen_name:row.display_name)||`member #${row.ordinal}`
-    :`member #${row.ordinal}`,firstPaidAt:row.first_paid_at,optedInAt:row.opted_in_at}));
+    :`member #${row.ordinal}`,firstPaidAt:row.first_paid_at}));
 }
 async function snapshot(db) {
   const current = await state(db);
@@ -154,7 +155,7 @@ async function handle(request, env) {
     const since=new Date(now.getTime()-86400000).toISOString();
     const week=new Date(now.getTime()-7*86400000).toISOString();
     const paid=await paidVipRows(env.DB);
-    const names=paid.filter(row=>Date.parse(row.firstPaidAt)>=Date.parse(since)||Date.parse(row.optedInAt||'')>=Date.parse(since));
+    const names=paid.filter(row=>Date.parse(row.firstPaidAt)>=Date.parse(since));
     const top=await env.DB.prepare(`SELECT t.user_id,
       CASE WHEN o.user_id IS NULL THEN t.display_name ELSE NULL END AS name,
       COUNT(*) AS n FROM wall_referrals r JOIN referral_tiers t ON t.user_id=r.referrer_id

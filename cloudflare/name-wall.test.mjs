@@ -81,7 +81,7 @@ test('30-day rule excludes DNP-style unpaid states, cancellation and refund',()=
   assert.equal(qualifies({...paid,active:false},now.getTime()),false);
   assert.equal(qualifies({...paid,refunded:true},now.getTime()),false);
 });
-test('daily snapshot uses paid VIP count, opt-in names and anonymous slots',async()=>{
+test('daily snapshot uses paid VIP count, Discord names and explicit hidden slots',async()=>{
   const db=database();
   const current=new Date(), yesterday=new Date(current.getTime()-86400000);
   const priorDay=new Date(yesterday.getTime()-7*3600000).toISOString().slice(0,10);
@@ -89,7 +89,7 @@ test('daily snapshot uses paid VIP count, opt-in names and anonymous slots',asyn
   await db.prepare('INSERT INTO wall_spot_daily VALUES(?,?,?)').bind(priorDay,8,yesterday.toISOString()).run();
   await db.prepare('INSERT INTO wall_paid_vips VALUES(?,?,?,?,?)').bind('cus_a','123456789012345678','Visible VIP',current.toISOString(),current.toISOString()).run();
   await db.prepare('INSERT INTO wall_paid_vips VALUES(?,?,?,?,?)').bind('cus_b','999999999999999999','Private VIP',current.toISOString(),current.toISOString()).run();
-  await db.prepare('INSERT INTO wall_paid_vip_optin VALUES(?,?)').bind('123456789012345678',current.toISOString()).run();
+  await db.prepare('INSERT INTO name_wall_optout VALUES(?)').bind('999999999999999999').run();
   await db.prepare("INSERT INTO referral_tiers(user_id,discord_id,display_name,qualified_count,tier,joined_at,updated_at) VALUES(?,?,?,1,'Rider',?,?)")
     .bind('123456789012345678','123456789012345678','Private Name',start,current.toISOString()).run();
   await db.prepare('INSERT INTO tier_events(id,user_id,from_tier,to_tier,reason,created_at) VALUES(?,?,?,?,?,?)')
@@ -103,7 +103,7 @@ test('daily snapshot uses paid VIP count, opt-in names and anonymous slots',asyn
   assert.equal(JSON.stringify(body).includes('Private VIP'),false);
   db.close();
 });
-test('paid VIP visibility follows wallshow and wallhide without changing the paid spot count',async()=>{
+test('paid VIP display name is visible by default and wallhide remains effective',async()=>{
   const db=database();
   const current=new Date().toISOString();
   const userId='123456789012345678';
@@ -115,7 +115,7 @@ test('paid VIP visibility follows wallshow and wallhide without changing the pai
   const action=async value=>handle(new Request('https://example.test/api/admin/truck/user',
     {method:'POST',headers:{authorization:'Bearer test','content-type':'application/json'},
       body:JSON.stringify({userId,action:value})}),env);
-  assert.deepEqual((await daily()).wallNames,['member #1']);
+  assert.deepEqual((await daily()).wallNames,['Discord VIP']);
   assert.equal((await action('show')).status,200);
   assert.deepEqual((await daily()).wallNames,['Discord VIP']);
   assert.equal((await action('hide')).status,200);

@@ -2,8 +2,18 @@
 const { Pool } = require('pg');
 
 const API = '/api/admin/truck/';
+const GUILD_ID = '1215407647155683358';
 const valid = env => env.NAME_WALL_ENABLED === 'true';
 const base = env => String(env.TRUCK_PUBLISHER_URL || '').replace(/\/$/, '') + API;
+async function guildMember(env,id,fetchImpl=fetch) {
+  const guildId=env.DISCORD_GUILD_ID || GUILD_ID;
+  if (guildId!==GUILD_ID) throw new Error('Truck wall Discord guild ID does not match KBH.');
+  const response=await fetchImpl(`https://discord.com/api/v10/guilds/${guildId}/members/${id}`,{
+    headers:{authorization:`Bot ${env.DISCORD_TOKEN}`}});
+  if (response.status===404) return null;
+  if (!response.ok) throw new Error(`Truck wall Discord member lookup failed (${response.status}); names not synced.`);
+  return response.json();
+}
 async function api(env, action, body, fetchImpl = fetch) {
   const response = await fetchImpl(base(env) + action, { method: body ? 'POST' : 'GET',
     headers: { authorization: `Bearer ${env.ROAD_TO_TRUCK_SECRET}`, ...(body ? { 'content-type':'application/json' } : {}) },
@@ -35,12 +45,14 @@ async function sourceRows(pool, startedAt) {
     WHERE r.created_at >= $1 AND r.referrer_discord_user_id IS NOT NULL
     ORDER BY r.created_at, r.referred_stripe_customer_id LIMIT 2000`,[startedAt]);
   if (referrals.rows.length === 2000) throw new Error('Truck wall referral scan reached its 2000-row limit; pagination is required before syncing further.');
+  // A paid subscription scheduled to cancel still has active access until it
+  // actually ends; the truck count includes it while Stripe status is active.
   const spots = await pool.query(`SELECT COUNT(DISTINCT ms.stripe_customer_id)::int AS n,
       COUNT(DISTINCT ms.stripe_customer_id) FILTER (WHERE ms.created_at < $1)::int AS legacy_n
     FROM membership_subscriptions ms JOIN membership_billing_events b
       ON b.stripe_subscription_id=ms.stripe_subscription_id AND b.event_type='invoice_paid'
       AND b.amount_cents>0
-    WHERE ms.status='active' AND ms.cancel_at_period_end=false AND ms.entitlement_blocked=false
+    WHERE ms.status='active' AND ms.entitlement_blocked=false
       AND NOT EXISTS(SELECT 1 FROM membership_billing_events x WHERE x.stripe_subscription_id=ms.stripe_subscription_id
         AND x.event_type IN ('refund','dispute'))`,[startedAt]);
   // The progress number counts distinct currently active, paid Stripe
@@ -52,7 +64,7 @@ async function sourceRows(pool, startedAt) {
       ON b.stripe_subscription_id=ms.stripe_subscription_id AND b.event_type='invoice_paid'
       AND b.amount_cents>0
     LEFT JOIN membership_customers mc ON mc.stripe_customer_id=ms.stripe_customer_id
-    WHERE ms.status='active' AND ms.cancel_at_period_end=false AND ms.entitlement_blocked=false
+    WHERE ms.status='active' AND ms.entitlement_blocked=false
       AND NOT EXISTS(SELECT 1 FROM membership_billing_events x WHERE x.stripe_subscription_id=ms.stripe_subscription_id
         AND x.event_type IN ('refund','dispute'))
     GROUP BY ms.stripe_customer_id,mc.discord_user_id
@@ -67,6 +79,7 @@ async function sync({ env=process.env, database=null, fetchImpl=fetch, discordMe
   const state = await api(env,'state',null,fetchImpl);
   if (!state.startedAt) return {status:'not_activated',writes:0};
   const pool = database || new Pool({connectionString:env.DATABASE_URL,max:1});
+  const memberById=id=>discordMember?discordMember(id):guildMember(env,id,fetchImpl);
   try {
     const data = await sourceRows(pool,state.startedAt);
     const recent = new Map();
@@ -76,8 +89,7 @@ async function sync({ env=process.env, database=null, fetchImpl=fetch, discordMe
       const referrerId = row.referrerId;
       let member = recent.get(referrerId);
       if (!member) {
-        member = discordMember ? await discordMember(referrerId) : await fetchImpl(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${referrerId}`,{
-          headers:{authorization:`Bot ${env.DISCORD_TOKEN}`}}).then(r=>r.ok?r.json():null);
+        member = await memberById(referrerId);
         recent.set(referrerId,member || {});
       }
       row.displayName = String(member?.nick || member?.user?.global_name || member?.user?.username || 'Rider')
@@ -116,8 +128,7 @@ async function sync({ env=process.env, database=null, fetchImpl=fetch, discordMe
       if (!/^\d{17,20}$/.test(id)) { row.discordId=null; row.displayName=null; continue; }
       let member=recent.get(id);
       if (!member) {
-        member=discordMember ? await discordMember(id) : await fetchImpl(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${id}`,{
-          headers:{authorization:`Bot ${env.DISCORD_TOKEN}`}}).then(r=>r.ok?r.json():null);
+        member=await memberById(id);
         recent.set(id,member||{});
       }
       row.displayName=String(member?.nick||member?.user?.global_name||member?.user?.username||'')
@@ -127,4 +138,4 @@ async function sync({ env=process.env, database=null, fetchImpl=fetch, discordMe
     return {status:'synced',referrals:data.referrals.length,spot:outcome.spot,tierEvents:outcome.tierEvents,alerts};
   } finally { if (!database) await pool.end(); }
 }
-module.exports={sync,sourceRows,api,valid};
+module.exports={sync,sourceRows,api,valid,guildMember};
