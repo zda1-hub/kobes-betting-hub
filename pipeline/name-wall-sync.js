@@ -67,7 +67,14 @@ async function sourceRows(pool, startedAt) {
   // customers, including those from before the campaign. Fetch those same
   // customers for the card; do not infer names from referral tiers.
   const members = await pool.query(`SELECT ms.stripe_customer_id AS "customerId",
-      mc.discord_user_id AS "discordId", MIN(b.occurred_at) AS "firstPaidAt"
+      COALESCE(mc.discord_user_id,
+        (SELECT a.discord_user_id FROM membership_checkout_associations a
+          WHERE a.stripe_customer_id=ms.stripe_customer_id
+            AND a.discord_user_id ~ '^[0-9]{17,20}$'
+          ORDER BY a.updated_at DESC LIMIT 1),
+        MAX(NULLIF(ms.raw_metadata->>'discord_user_id','')),
+        MAX(NULLIF(ms.raw_metadata->>'kbh_discord_user_id',''))) AS "discordId",
+      MIN(b.occurred_at) AS "firstPaidAt"
     FROM membership_subscriptions ms JOIN membership_billing_events b
       ON b.stripe_subscription_id=ms.stripe_subscription_id AND b.event_type='invoice_paid'
       AND b.amount_cents>0
