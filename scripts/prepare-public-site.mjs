@@ -1,4 +1,5 @@
 import { checkPublicSeo } from './check-public-seo.mjs';
+import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -200,6 +201,10 @@ export function useCanonicalPageLinks(source, fileName) {
 
 export async function preparePublicSite({ env = process.env } = {}) {
   const membershipConfig = resolveMembershipConfig(env);
+  const invite = new URL(DISCORD_INVITE_URL);
+  if (invite.protocol !== 'https:' || invite.hostname !== 'discord.gg' || !/^\/[A-Za-z0-9]+$/.test(invite.pathname)) {
+    throw new Error('DISCORD_INVITE_URL must be a direct https://discord.gg/<code> invite.');
+  }
 
   await rm(outputRoot, { recursive: true, force: true });
   await mkdir(path.join(outputRoot, 'guides'), { recursive: true });
@@ -214,6 +219,14 @@ export async function preparePublicSite({ env = process.env } = {}) {
     path.join(projectRoot, file),
     path.join(outputRoot, file)
   )));
+
+  // Static pages use a build token so every public Discord link gets the same URL.
+  const invitePages = [...publicFiles, ...guideFiles].filter(file => file.endsWith('.html'));
+  await Promise.all(invitePages.map(async file => {
+    const outputPath = path.join(outputRoot, file);
+    const source = await readFile(outputPath, 'utf8');
+    await writeFile(outputPath, source.replaceAll('__DISCORD_INVITE_URL__', DISCORD_INVITE_URL));
+  }));
 
   await Promise.all(membershipConfigFiles.map(async (file) => {
     const outputPath = path.join(outputRoot, file);
