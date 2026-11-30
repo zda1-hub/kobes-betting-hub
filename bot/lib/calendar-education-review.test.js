@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_URL, DISCORD_INVITE_TEXT } = require('../../config/discord-invite.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { educationDrafts, educationReviewPayload, parseEducationButton } = require('./calendar-education-review');
@@ -10,7 +11,7 @@ test('rolling education drafts enter the 14-day review window with exact artwork
   ]);
   for (const draft of drafts) {
     assert.ok(draft.bytes.length > 1000);
-    assert.match(draft.topic.xText, /https:\/\/discord\.gg\/sB9vzGz2xj/);
+    assert.ok(draft.topic.xText.includes(DISCORD_INVITE_URL));
     assert.match(draft.marker, /^KBH calendar education cal-\d{8}-[a-z]{3}\d{4} [a-f0-9]{16}$/);
   }
   assert.deepEqual((await educationDrafts(Date.parse('2026-11-22T04:00:00Z'))).map(x => x.slot.id), [

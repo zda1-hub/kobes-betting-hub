@@ -2,11 +2,12 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const sharp = require('sharp');
-const topics = require('../../drafts/calendar/education-topics.json');
+const { DISCORD_INVITE_URL, withDiscordInvite } = require('../../config/discord-invite.cjs');
+const topics = require('../../drafts/calendar/education-topics.json').map(topic => ({ ...topic, xText: withDiscordInvite(topic.xText) }));
 const { approvedSlot } = require('./marketing-calendar');
 const { safeXPostLength } = require('./free-pick-x');
 
-const DISCORD_INVITE = 'https://discord.gg/sB9vzGz2xj';
+const DISCORD_INVITE = DISCORD_INVITE_URL;
 const MARKER = 'KBH calendar education';
 const ASSET_ROOT = path.join(__dirname, '..', '..', 'drafts', 'calendar', 'education-assets');
 

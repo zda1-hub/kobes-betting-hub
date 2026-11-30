@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_URL } = require('../config/discord-invite.cjs');
 require('dotenv').config();
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -330,7 +331,7 @@ async function run({ env = process.env, now = new Date(), fetchImpl = fetch, dry
     for (const mark of milestones.milestones || []) {
       const item={id:`truck-wall-milestone-${mark.spot}`,platform:'x',scheduled_at:mark.claimed_at,
         text:`spot ${mark.spot} of 200 on the road to the cybertruck 🛻 every spot = a name on the truck. 21+ | not a guarantee`,
-        first_reply:'get your link here (21+): https://kobesbettinghub.com/refer\nfree discord: https://discord.gg/sB9vzGz2xj'};
+        first_reply:'get your link here (21+): https://kobesbettinghub.com/refer\nfree discord: ${DISCORD_INVITE_URL}'};
       results.push({id:item.id,...await processItem(env,item,record,{fetchImpl})});
     }
   }

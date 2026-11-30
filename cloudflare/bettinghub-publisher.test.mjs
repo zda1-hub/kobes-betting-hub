@@ -1,3 +1,4 @@
+import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -123,7 +124,7 @@ test('approved calendar image is queued once at the exact Pacific slot with sepa
   const bytes = Buffer.alloc(1024, 0);
   bytes[0] = 0xff; bytes[1] = 0xd8; bytes[1022] = 0xff; bytes[1023] = 0xd9;
   const form = new FormData();
-  for (const [key, value] of Object.entries({ id: slot.id, scheduledAt: slot.scheduledAt, xText: 'Verified weekly record and context. Free Discord: https://discord.gg/sB9vzGz2xj', approvedBy: '1209660006383755265', evidence: 'internal verified ledger' })) form.set(key, value);
+  for (const [key, value] of Object.entries({ id: slot.id, scheduledAt: slot.scheduledAt, xText: `Verified weekly record and context. Free Discord: ${DISCORD_INVITE_URL}`, approvedBy: '1209660006383755265', evidence: 'internal verified ledger' })) form.set(key, value);
   form.set('image', new Blob([bytes], { type: 'image/jpeg' }), 'approved.jpg');
   const post = () => worker.fetch(new Request('https://publisher.test/api/calendar/approved', { method: 'POST', headers: { authorization: 'Bearer fixture-secret' }, body: form }), env);
   const queued = await post();
@@ -135,7 +136,7 @@ test('approved calendar image is queued once at the exact Pacific slot with sepa
   assert.equal((await post()).status, 409);
   form.set('xText', 'No Discord destination');
   assert.equal((await post()).status, 422);
-  form.set('xText', 'Verified weekly record and context. Free Discord: https://discord.gg/sB9vzGz2xj');
+  form.set('xText', `Verified weekly record and context. Free Discord: ${DISCORD_INVITE_URL}`);
   const image = await worker.fetch(new Request(receipt.imageUrl), env);
   assert.equal(image.status, 200);
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes);
@@ -156,8 +157,8 @@ test('calendar timestamp must match the slot, including Pacific daylight saving'
 test('calendar caption edit preserves the slot and refuses partial delivery or stale copy', async () => {
   const env = { DB: memoryD1(), FREE_PICK_KV: memoryKv(), FREE_PICK_SITE_PUBLISH_SECRET: 'fixture-secret' };
   const id = 'cal-20261118-wed0900';
-  const original = 'Original approved copy https://discord.gg/sB9vzGz2xj';
-  const updated = 'Revised approved copy https://discord.gg/sB9vzGz2xj';
+  const original = `Original approved copy ${DISCORD_INVITE_URL}`;
+  const updated = `Revised approved copy ${DISCORD_INVITE_URL}`;
   await env.DB.prepare(`CREATE TABLE calendar_posts (id TEXT PRIMARY KEY, pacific_date TEXT, slot TEXT, scheduled_at TEXT,
     x_text TEXT, media_key TEXT, approved_by TEXT, evidence TEXT, created_at TEXT, x_state TEXT, x_post_id TEXT,
     x_attempted_at TEXT, x_error TEXT, ig_state TEXT, ig_container_id TEXT, ig_media_id TEXT, ig_attempted_at TEXT, ig_error TEXT)`).run();
@@ -578,7 +579,7 @@ test('stores a bounded Reel video and serves it to Instagram with byte ranges', 
   const form = new FormData();
   form.set('date', '2026-11-09');
   form.set('pickId', 'approved-reel-pick');
-  form.set('caption', 'Approved free pick https://discord.gg/sB9vzGz2xj');
+  form.set('caption', `Approved free pick ${DISCORD_INVITE_URL}`);
   form.set('selection', 'Fixture selection');
   form.set('reel', new File([reelBytes], 'reel.mp4', { type: 'video/mp4' }));
   const env = { FREE_PICK_KV: store, FREE_PICK_SITE_PUBLISH_SECRET: 'test-publisher-secret' };
@@ -774,7 +775,7 @@ test('free-pick email numbers approved points and avoids repeating the line', ()
   assert.ok(lines.includes('1. Utah is 4-0'));
   assert.ok(lines.includes('3. Backing Utah ✅'));
   assert.ok(lines.some(line => line.includes('/join')));
-  assert.ok(lines.includes('Join the free KBH Discord: https://discord.gg/sB9vzGz2xj'));
+  assert.ok(lines.includes(`Join the free KBH Discord: ${DISCORD_INVITE_URL}`));
   assert.ok(lines.some(line => line.includes('Wager responsibly')));
   assert.equal(lines.at(-1), 'Unsubscribe: https://example.com/unsubscribe');
   assert.ok(workerTest.freePickEmailLines({details:{selection:'Utah',line:'-15.5',reason:'1. First point\n2. Second point'}}, 'link').includes('2. Second point'));

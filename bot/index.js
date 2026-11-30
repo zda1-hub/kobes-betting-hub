@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_URL } = require('../config/discord-invite.cjs');
 const { emailFreePickGraphic } = require('./lib/free-pick-social-email');
 require('dotenv').config();
 
@@ -308,7 +309,7 @@ const calendarEducationDecisionsInFlight = new Set();
 const calendarEditorialDecisionsInFlight = new Set();
 
 async function submitApprovedCalendar({ slot, xText, bytes, approvedBy, evidence, triggerType }) {
-  if (!xText.includes('https://discord.gg/sB9vzGz2xj') || safeXPostLength(xText) > 280 || xText.length > 280)
+  if (!xText.includes(DISCORD_INVITE_URL) || safeXPostLength(xText) > 280 || xText.length > 280)
     throw new Error('The exact X copy must fit and link directly to the free Discord.');
   const metadata = await require('sharp')(bytes).metadata();
   if (metadata.format !== 'jpeg' || metadata.width !== 1080 || metadata.height !== 1920 || metadata.pages > 1 || bytes.length > 5 * 1024 * 1024)
@@ -5378,7 +5379,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         throw new Error('Arbitrage odds must be rechecked within 45 minutes of the slot.');
       }
       const xText = interaction.options.getString('x_text', true).trim();
-      if (!xText.includes('https://discord.gg/sB9vzGz2xj')) throw new Error('The X copy must send readers directly to the approved free Discord invite.');
+      if (!xText.includes(DISCORD_INVITE_URL)) throw new Error('The X copy must send readers directly to the approved free Discord invite.');
       if (safeXPostLength(xText) > 280) throw new Error(`X copy is ${safeXPostLength(xText)} weighted characters; shorten the exact copy before approval.`);
       const attachment = interaction.options.getAttachment('story_image', true);
       if (attachment.contentType !== 'image/jpeg' || attachment.size > 5 * 1024 * 1024) throw new Error('Attach a JPEG no larger than 5 MB.');
@@ -5433,7 +5434,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (interaction.options.getBoolean('reviewed', true) !== true) throw new Error('Review and approve the replacement copy first.');
       const id = interaction.options.getString('post_id', true).trim();
       const xText = interaction.options.getString('x_text', true).trim();
-      if (!/^cal-\d{8}-[a-z]{3}\d{4}$/.test(id) || !xText.includes('https://discord.gg/sB9vzGz2xj') || safeXPostLength(xText) > 280)
+      if (!/^cal-\d{8}-[a-z]{3}\d{4}$/.test(id) || !xText.includes(DISCORD_INVITE_URL) || safeXPostLength(xText) > 280)
         throw new Error('Use a valid calendar ID and X copy within 280 weighted characters with the direct Discord invite.');
       const secret = process.env.FREE_PICK_SITE_PUBLISH_SECRET;
       if (!secret) throw new Error('Calendar publisher credential is not configured.');

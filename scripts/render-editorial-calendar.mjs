@@ -1,9 +1,10 @@
+import { DISCORD_INVITE_URL, DISCORD_INVITE_TEXT, withDiscordInvite } from '../config/discord-invite.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 
 const root = path.resolve(import.meta.dirname, '..');
-const drafts = JSON.parse(await fs.readFile(path.join(root, 'drafts/calendar/editorial-drafts.json'), 'utf8'));
+const drafts = JSON.parse(await fs.readFile(path.join(root, 'drafts/calendar/editorial-drafts.json'), 'utf8')).map(draft => ({ ...draft, xText: withDiscordInvite(draft.xText) }));
 const logo = (await fs.readFile(path.join(root, 'assets/kobes-betting-hub-logo-20261005.png'))).toString('base64');
 const out = path.join(root, 'drafts/calendar/editorial-assets');
 await fs.mkdir(out, { recursive: true });
@@ -14,7 +15,7 @@ const line = (value, x, y, size, color = '#ffffff', weight = 700) =>
 const fit = (value, normal, long, limit) => value.length > limit ? long : normal;
 
 for (const draft of drafts) {
-  if (!draft.xText.includes('https://discord.gg/sB9vzGz2xj') || draft.xText.length > 260)
+  if (!draft.xText.includes(DISCORD_INVITE_URL) || draft.xText.length > 260)
     throw new Error(`Draft ${draft.id} needs a short direct-Discord X caption`);
   const title = draft.title.map((value, i) => line(value, 72, 425 + i * 102,
     fit(value, 78, 62, 17), i ? '#ff7a1a' : '#ffffff', 900)).join('');
@@ -41,7 +42,7 @@ for (const draft of drafts) {
     ${action}
     <rect x="72" y="1500" width="936" height="184" rx="30" fill="#f4f1eb"/>
     ${line('JOIN THE FREE DISCORD', 107, 1575, 32, '#596577', 800)}
-    ${line('discord.gg/sB9vzGz2xj', 107, 1633, 54, '#0b1424', 800)}
+    ${line(DISCORD_INVITE_TEXT, 107, 1633, 54, '#0b1424', 800)}
     <rect x="72" y="1735" width="936" height="2" fill="url(#rule)"/>
     ${line('21+ where permitted  •  No guarantees', 72, 1805, 31, '#97a5b8', 500)}
     ${line(draft.manualOnly ? 'Discussion  •  Not a pick' : 'No specific pick or betting edge claimed', 72, 1857, 27, '#77879b', 500)}

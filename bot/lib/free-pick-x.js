@@ -5,7 +5,7 @@ const { auditedFetch } = require('../../pipeline/api-client');
 const MAX_X_POST_LENGTH = 280;
 const MAX_X_EVIDENCE_POINTS = 3;
 const X_FOOTER_LEGAL = '21+ where permitted. Bet responsibly.';
-const FREE_DISCORD_INVITE = 'https://discord.gg/sB9vzGz2xj';
+const { DISCORD_INVITE_URL: FREE_DISCORD_INVITE } = require('../../config/discord-invite.cjs');
 const X_URL_LENGTH = 23;
 
 // X's URL weight is 23. Count other text conservatively: X gives some Unicode

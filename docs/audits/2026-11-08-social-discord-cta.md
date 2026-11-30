@@ -2,7 +2,7 @@
 
 Requested change: Direct KBH social discovery posts and graphics to the verified free Discord invite. The owner asked that the scheduled Bills–Vikings X graphic and copy share one post and that approved Free Pick Stories keep publishing automatically through the existing Story worker.
 
-Affected files: `bot/lib/instagram-story.js`, `bot/lib/free-pick-chat-card.js`, their focused tests, and `cloudflare/bettinghub-publisher.js`. The scheduled X post was edited in X; its body and supplied graphic both contain `https://discord.gg/sB9vzGz2xj`.
+Affected files: `bot/lib/instagram-story.js`, `bot/lib/free-pick-chat-card.js`, their focused tests, and `cloudflare/bettinghub-publisher.js`. The scheduled X post was edited in X; its body and supplied graphic both contain `[retired free-server invite, redacted]`.
 
 Before: the automatic Free Pick Story image printed `KOBESBETTINGHUB.COM`; the separate Free Pick chat graphic had no free Discord invite; the publisher's fallback Free Pick caption pointed to `/free-pick`. The approved Free Pick X copy builder already pointed directly to Discord.
 

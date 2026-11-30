@@ -1,3 +1,4 @@
+import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
 const TARGET = 'kobebettinghub';
@@ -6,7 +7,7 @@ const CALLBACK = '/auth/instagram/callback';
 const COOKIE = '__Host-kbh-ig-state';
 const MAX_JSON_BYTES = 65536;
 const encoder = new TextEncoder();
-const FREE_DISCORD_INVITE = 'https://discord.gg/sB9vzGz2xj';
+const FREE_DISCORD_INVITE = DISCORD_INVITE_URL;
 const REEL_OPENERS = Object.freeze([
   "She's gettin what she needs 😂",
   'Happy wife, happy life 🤝',

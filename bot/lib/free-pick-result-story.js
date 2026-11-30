@@ -4,7 +4,7 @@ const { auditedFetch } = require('../../pipeline/api-client');
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const DISCORD = 'discord.gg/sB9vzGz2xj';
+const { DISCORD_INVITE_TEXT: DISCORD } = require('../../config/discord-invite.cjs');
 
 function linesFor(copy, limit) {
   return String(copy).split(/\r?\n/).flatMap(paragraph => {

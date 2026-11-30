@@ -1,4 +1,5 @@
-const queue = require('../content/road_to_truck.json');
+const { withDiscordInvite } = require('../config/discord-invite.cjs');
+const queue = require('../content/road_to_truck.json').map(item => ({ ...item, ...(item.text ? { text: withDiscordInvite(item.text) } : {}), ...(item.first_reply ? { first_reply: withDiscordInvite(item.first_reply) } : {}) }));
 const { sportsbooks } = require('../content/truck_config.json');
 
 const DAY_MS = 86400000;

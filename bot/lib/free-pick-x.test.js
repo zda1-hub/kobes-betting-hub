@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_URL } = require('../../config/discord-invite.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildFreePickXPost, safeXPostLength, freePickXPostId, freePickXSyncConfig, shouldRunTextXFallback, syncApprovedFreePickToX } = require('./free-pick-x');
@@ -14,7 +15,7 @@ const packet = {
 
 test('formats the approved free pick with the direct free Discord invite', () => {
   const body = buildFreePickXPost(packet);
-  assert.match(body, /^Arizona Diamondbacks ML \(-115\)\n\nJoin our free Discord for more approved plays like this: https:\/\/discord\.gg\/sB9vzGz2xj\n21\+ where permitted\. Bet responsibly\.$/);
+  assert.equal(body, `Arizona Diamondbacks ML (-115)\n\nJoin our free Discord for more approved plays like this: ${DISCORD_INVITE_URL}\n21+ where permitted. Bet responsibly.`);
   assert.equal(buildFreePickXPost(packet), body);
   assert.match(freePickXPostId(packet.pick_id), /^free-x-[a-f0-9]{40}$/);
   assert.doesNotMatch(body, /multiple plays like this everyday/i);
@@ -39,8 +40,8 @@ test('adds complete verified evidence bullets when they fit', () => {
 test('different approved picks use the same current direct invite', () => {
   const first = buildFreePickXPost(packet);
   const second = buildFreePickXPost({ ...packet, pick_id: '20260829-MLB-002' });
-  assert.match(first, /Join our free Discord for more approved plays like this: https:\/\/discord\.gg\/sB9vzGz2xj/);
-  assert.match(second, /Join our free Discord for more approved plays like this: https:\/\/discord\.gg\/sB9vzGz2xj/);
+  assert.ok(first.includes(`Join our free Discord for more approved plays like this: ${DISCORD_INVITE_URL}`));
+  assert.ok(second.includes(`Join our free Discord for more approved plays like this: ${DISCORD_INVITE_URL}`));
   assert.doesNotMatch(second, /kobesbettinghub\.com\/free-pick/);
 });
 
@@ -67,7 +68,7 @@ test('publishes the approved player when the selection contains only the prop ma
 });
 
 test('counts the direct Discord URL as 23 X characters and conservatively weights other text', () => {
-  const invite = 'https://discord.gg/sB9vzGz2xj';
+  const invite = DISCORD_INVITE_URL;
   assert.equal(safeXPostLength(`a ${invite}`), 25);
   assert.equal(safeXPostLength(`中 ${invite}`), 26);
   assert.equal(safeXPostLength(`a ${invite}.`), 26);

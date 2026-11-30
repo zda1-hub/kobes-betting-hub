@@ -12,7 +12,7 @@ This is a fact sheet for owner review. It is **not** a submitted OpenAI profile 
 - **Contact:** https://kobesbettinghub.com/contact
 - **Terms:** https://kobesbettinghub.com/terms
 - **Privacy:** https://kobesbettinghub.com/privacy
-- **Free Discord:** https://discord.gg/sB9vzGz2xj
+- **Free Discord:** https://discord.gg/GVG54wNR3V
 - **VIP membership:** https://kobesbettinghub.com/join
 - **X:** https://x.com/kobesbettinghub
 - **Instagram:** https://www.instagram.com/kobebettinghub/
@@ -23,7 +23,7 @@ This is a fact sheet for owner review. It is **not** a submitted OpenAI profile 
 
 | Offering | Site-listed price and renewal | Destination |
 | --- | --- | --- |
-| Free Discord | Free; VIP channels excluded | https://discord.gg/sB9vzGz2xj |
+| Free Discord | Free; VIP channels excluded | https://discord.gg/GVG54wNR3V |
 | VIP monthly | 2 days free, then $32.99/month until canceled; payment method required | https://kobesbettinghub.com/join |
 | VIP seven-day starter | $10 for the first 7 days; then $32.99/month until canceled; no free trial | https://kobesbettinghub.com/join |
 | VIP six months | $134.99 every 6 months; no free trial | https://kobesbettinghub.com/join |
