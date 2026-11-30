@@ -16,6 +16,7 @@ export function checkSeoPage(html, canonical) {
   const primaryHtml = html.replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   const headings = [...primaryHtml.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
   if (!headings.some(m => m[1].replace(/<[^>]*>/g, '').trim())) errors.push('missing H1 in initial page content');
+  if (headings.length > 1) errors.push('more than one H1 in initial page content');
   for (const block of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try { JSON.parse(block[1]); } catch { errors.push('invalid structured data JSON'); }
   }

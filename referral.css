@@ -22,7 +22,7 @@
 .referral-page .hub-interior .rules-grid p{font-size:13px!important;color:#65655f;line-height:1.55;margin:0}
 .referral-page .hub-interior .referral-terms-note{font-size:12px!important;line-height:1.5;color:#65655f;text-align:center;margin:10px auto 0}
 .referral-page .hub-interior .referral-dashboard{display:block;margin:0;padding:24px;border:1px solid #e0e0dc;background:#fff;color:#111;border-radius:24px;text-align:center}
-.referral-page .referral-dashboard h1{font-size:clamp(26px,4vw,36px)!important;margin:0 0 10px;letter-spacing:-.7px}
+.referral-page .referral-dashboard [data-referral-ready-heading]{font-size:clamp(26px,4vw,36px)!important;margin:0 0 10px;letter-spacing:-.7px}
 .referral-page .referral-dashboard .referral-share-note{font-size:14px!important;line-height:1.5;margin:0 0 20px;color:#65655f}
 .referral-page .referral-link-box{padding:0;background:transparent;color:#111;max-width:420px;margin:0 auto}
 .referral-page .referral-link-box label{display:block;font-size:14px!important;line-height:1.5;margin-bottom:8px;color:#65655f}

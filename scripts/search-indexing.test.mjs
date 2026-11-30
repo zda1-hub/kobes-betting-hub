@@ -21,6 +21,7 @@ const pages = new Map([
   ['/proof', 'proof.html'],
   ['/approach', 'approach.html'],
   ['/refer', 'refer.html'],
+  ['/truck', 'truck.html'],
   ['/faq', 'faq.html'],
   ['/guides', 'guides/index.html'],
   ['/guides/how-to-choose-a-sports-betting-discord', 'guides/how-to-choose-a-sports-betting-discord.html'],

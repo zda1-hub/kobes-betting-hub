@@ -26,3 +26,7 @@ test('does not mistake inert fallback or script text for an initial HTML heading
 test('accepts an initial heading with inline formatting', () => {
   assert.deepEqual(checkSeoPage(good.replace('<h1>Guide</h1>', '<h1><span>Guide</span></h1>'), canonical), []);
 });
+
+test('rejects multiple H1 headings', () => {
+  assert.ok(checkSeoPage(good.replace('</h1>', '</h1><h1>Second</h1>'), canonical).includes('more than one H1 in initial page content'));
+});
