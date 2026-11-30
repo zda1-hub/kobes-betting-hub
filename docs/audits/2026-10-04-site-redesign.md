@@ -173,7 +173,7 @@ Verification: JavaScript syntax passed; browser confirmed eight original winning
 
 ## Free Discord joining links — October 4, 2026
 
-Request: clicking the Discord icon must let visitors join the free Discord. The historical transcript contained permanent invite `https://discord.gg/sB9vzGz2xj`. A fresh read of Discord's public invite API verified that this code belongs to Betting Hub, guild1215407647155683358, targets `#start-here`, and has no expiration. This resolves the earlier missing-invite limitation; the transcript was treated as a candidate source, not fresh action authorization.
+Request: clicking the Discord icon must let visitors join the free Discord. The historical transcript contained permanent invite `[retired free-server invite, redacted]`. A fresh read of Discord's public invite API verified that this code belongs to Betting Hub, guild1215407647155683358, targets `#start-here`, and has no expiration. This resolves the earlier missing-invite limitation; the transcript was treated as a candidate source, not fresh action authorization.
 
 All22 shared-header public routes now use the verified invitation instead of the member-only server-channel address. Discord icons are labelled Join the free Discord for accessibility. The landing inline Discord logo and slim banner also use the verified invite; the banner action now says Join free, while VIP membership buttons retain the membership destination. No server roles, permissions, billing or VIP entitlement changed. Invite links offer free server entry, not paid access. No account was joined or invite accepted during verification. This remains local pending user approval to deploy.
 

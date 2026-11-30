@@ -2,7 +2,7 @@
 
 Request: replace the expired free Discord invite on kobesbettinghub.com with a new permanent invite, using one value. No pricing, trial, checkout, copy or styling changes.
 
-Before editing: `rg -n --hidden -g '!.git/**' -g '!node_modules/**' 'sB9vzGz2xj|discord\.gg/' .` found the following file and line matches in the clean `origin/main` worktree. The source has more than the roughly nine expected matches because shared header markup is repeated across static pages; operational bot code, tests, drafts and historical audit notes also refer to the old invite.
+Before editing: `rg -n --hidden -g '!.git/**' -g '!node_modules/**' '[retired invite code]|discord\.gg/' .` found the following file and line matches in the clean `origin/main` worktree. The source has more than the roughly nine expected matches because shared header markup is repeated across static pages; operational bot code, tests, drafts and historical audit notes also refer to the old invite.
 
 ```
 ./404.html:1

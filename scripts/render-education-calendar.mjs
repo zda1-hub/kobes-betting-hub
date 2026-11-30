@@ -1,9 +1,10 @@
+import { DISCORD_INVITE_TEXT, withDiscordInvite } from '../config/discord-invite.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 
 const root = path.resolve(import.meta.dirname, '..');
-const topics = JSON.parse(await fs.readFile(path.join(root, 'drafts/calendar/education-topics.json'), 'utf8'));
+const topics = JSON.parse(await fs.readFile(path.join(root, 'drafts/calendar/education-topics.json'), 'utf8')).map(topic => ({ ...topic, xText: withDiscordInvite(topic.xText) }));
 const logo = (await fs.readFile(path.join(root, 'assets/kobes-betting-hub-logo-20261005.png'))).toString('base64');
 const out = path.join(root, 'drafts/calendar/education-assets');
 await fs.mkdir(out, { recursive: true });
@@ -37,7 +38,7 @@ for (const [index, topic] of topics.entries()) {
     ${action}
     <rect x="72" y="1500" width="936" height="184" rx="30" fill="#f4f1eb"/>
     ${line('JOIN THE FREE DISCORD', 107, 1575, 32, '#596577', 800)}
-    ${line('discord.gg/sB9vzGz2xj', 107, 1633, 54, '#0b1424', 800)}
+    ${line(DISCORD_INVITE_TEXT, 107, 1633, 54, '#0b1424', 800)}
     <rect x="72" y="1735" width="936" height="2" fill="url(#rule)"/>
     ${line('21+ where permitted  •  No guarantees', 72, 1805, 31, '#97a5b8', 500)}
     ${line('Educational note  •  No specific pick', 72, 1857, 27, '#77879b', 500)}

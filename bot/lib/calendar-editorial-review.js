@@ -2,13 +2,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const sharp = require('sharp');
-const drafts = require('../../drafts/calendar/editorial-drafts.json');
+const { DISCORD_INVITE_URL, withDiscordInvite } = require('../../config/discord-invite.cjs');
+const drafts = require('../../drafts/calendar/editorial-drafts.json').map(draft => ({ ...draft, xText: withDiscordInvite(draft.xText) }));
 const { approvedSlot } = require('./marketing-calendar');
 const { safeXPostLength } = require('./free-pick-x');
 
 const MARKER = 'KBH calendar editorial';
 const ASSET_ROOT = path.join(__dirname, '..', '..', 'drafts', 'calendar', 'editorial-assets');
-const INVITE = 'https://discord.gg/sB9vzGz2xj';
+const INVITE = DISCORD_INVITE_URL;
 
 function parseEditorialButton(customId) {
   const match = /^calendar-editorial:(approve|reject):(cal-\d{8}-[a-z]{3}\d{4}):([a-f0-9]{16})$/.exec(customId || '');

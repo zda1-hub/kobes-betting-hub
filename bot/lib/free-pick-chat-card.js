@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_TEXT } = require('../../config/discord-invite.cjs');
 const sharp = require('sharp');
 const { escapeXml } = require('./instagram-story');
 const { assertFreePickEligible, publicPickTerms, sourceEvidence } = require('./source-review');
@@ -78,7 +79,7 @@ function chatCardSvg(packet) {
   </g>
   <rect x="80" y="1685" width="920" height="145" rx="32" fill="#ff7900"/>
   <text x="540" y="1743" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="27" fill="#090909">JOIN THE FREE DISCORD</text>
-  <text x="540" y="1802" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="43" fill="#090909">discord.gg/sB9vzGz2xj</text>
+  <text x="540" y="1802" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="43" fill="#090909">${DISCORD_INVITE_TEXT}</text>
   <text x="540" y="1885" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="21" fill="#777">21+ where permitted. Wager responsibly.</text>
   </svg>`;
 }

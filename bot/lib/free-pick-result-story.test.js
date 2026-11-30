@@ -1,3 +1,4 @@
+const { DISCORD_INVITE_URL, DISCORD_INVITE_TEXT } = require('../../config/discord-invite.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
@@ -11,7 +12,7 @@ test('approved result Story keeps exact wager and final on a 1080 by 1920 JPEG',
   assert.match(svg, /threes \| 1\.5 \| -113/);
   assert.match(svg, /Final: 3 made threes on 6/);
   assert.match(svg, />attempts<\/text>/);
-  assert.match(svg, /discord\.gg\/sB9vzGz2xj/);
+  assert.ok(svg.includes(DISCORD_INVITE_TEXT));
   assert.doesNotMatch(svg, /austinprops|Original pick:/);
   const image = await renderResultStory(copy);
   const meta = await sharp(image).metadata();

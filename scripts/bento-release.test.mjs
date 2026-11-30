@@ -17,6 +17,7 @@ await mkdir(path.join(isolated, 'config'));
 await cp(new URL('scripts/prepare-public-site.mjs', repository), path.join(isolated, 'scripts/prepare-public-site.mjs'));
 await cp(new URL('scripts/check-public-seo.mjs', repository), path.join(isolated, 'scripts/check-public-seo.mjs'));
 await cp(new URL('config/discord-invite.mjs', repository), path.join(isolated, 'config/discord-invite.mjs'));
+await cp(new URL('config/discord-invite.json', repository), path.join(isolated, 'config/discord-invite.json'));
 const publicPaths = ['publicFiles', 'guideFiles'].flatMap(name => vm.runInNewContext(preparation.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\]);`))[1]));
 for (const file of [...publicPaths, 'assets', 'data/exclusive-directory.json']) {
   const destination = path.join(isolated, file);

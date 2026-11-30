@@ -1,3 +1,4 @@
+import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
 import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -5,7 +6,7 @@ const { DatabaseSync } = await import('node:sqlite').catch(() => ({ DatabaseSync
 const test = (name, fn) => nodeTest(name, { skip: !DatabaseSync && 'Use Node 24 for the SQLite-backed connection suite' }, fn);
 
 const source = await fs.readFile(new URL('./bettinghub-instagram.js', import.meta.url), 'utf8');
-const { handle, __test } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { handle, __test } = await import('./bettinghub-instagram.js');
 const ORIGIN = 'https://instagram.test';
 const secret = 'operator-fixture-key-not-real-1234567890';
 const longToken = 'long-token-fixture-never-real';
@@ -225,7 +226,7 @@ test('approved current Free Pick publishes one Reel with a short rotating captio
   assert.equal((await connected(env)).result.status, 200);
   const date = __test.pacificDate();
   const origin = 'https://bettinghub-publisher.kobedirwin.workers.dev';
-  const caption = 'Approved free pick. Join the free Discord: https://discord.gg/sB9vzGz2xj';
+  const caption = `Approved free pick. Join the free Discord: ${DISCORD_INVITE_URL}`;
   const pick = { pickId: 'reel-fixture-pick', publishedDate: date, reelUrl: `${origin}/media/free-pick/reel/${date}`, caption,
     details: { selection: 'Player over 5.5 rebounds', line: '5.5 rebounds', odds: '-110', breakdown: ['Recent minutes increased', 'Matchup allows rebounds', 'Player had 8 chances last game', 'Line remains 5.5'] } };
   let stage = 'IN_PROGRESS';
@@ -270,7 +271,7 @@ test('an existing Reel receipt remains valid when its older pick lacks structure
     assert.match(String(url), /\/api\/free-pick\/current$/);
     return Response.json({ pickId, publishedDate: date,
       reelUrl: `https://bettinghub-publisher.kobedirwin.workers.dev/media/free-pick/reel/${date}`,
-      caption: 'Approved free pick. Free Discord: https://discord.gg/sB9vzGz2xj', details: {} });
+      caption: `Approved free pick. Free Discord: ${DISCORD_INVITE_URL}`, details: {} });
   });
   assert.deepEqual(result, { status: 'published', mediaId: '987654321' });
 });
