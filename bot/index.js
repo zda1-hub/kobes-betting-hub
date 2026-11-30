@@ -986,7 +986,9 @@ function startFreePickResultReplies() {
     try {
       const now = new Date();
       for (let daysAgo = 0; daysAgo <= 2; daysAgo += 1) {
-        await autoGradePendingOfficialPicks(dailyPickOperatingDate(new Date(now.getTime() - daysAgo * 86400000)), fetch, true);
+        const date = dailyPickOperatingDate(new Date(now.getTime() - daysAgo * 86400000));
+        await ingestManualFreePicks(date);
+        await autoGradePendingOfficialPicks(date, fetch, true);
       }
       const rows = await readPickLog();
       // Campaign observer only: does not change grading, approvals or pick delivery.
