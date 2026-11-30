@@ -5,14 +5,22 @@ const API = '/api/admin/truck/';
 const GUILD_ID = '1215407647155683358';
 const valid = env => env.NAME_WALL_ENABLED === 'true';
 const base = env => String(env.TRUCK_PUBLISHER_URL || '').replace(/\/$/, '') + API;
-async function guildMember(env,id,fetchImpl=fetch) {
+async function guildMember(env,id,fetchImpl=fetch,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
   const guildId=env.DISCORD_GUILD_ID || GUILD_ID;
   if (guildId!==GUILD_ID) throw new Error('Truck wall Discord guild ID does not match KBH.');
-  const response=await fetchImpl(`https://discord.com/api/v10/guilds/${guildId}/members/${id}`,{
-    headers:{authorization:`Bot ${env.DISCORD_TOKEN}`}});
-  if (response.status===404) return null;
-  if (!response.ok) throw new Error(`Truck wall Discord member lookup failed (${response.status}); names not synced.`);
-  return response.json();
+  for (let attempt=0;attempt<3;attempt++) {
+    const response=await fetchImpl(`https://discord.com/api/v10/guilds/${guildId}/members/${id}`,{
+      headers:{authorization:`Bot ${env.DISCORD_TOKEN}`}});
+    if (response.status===404) return null;
+    if (response.ok) return response.json();
+    if (response.status!==429 || attempt===2)
+      throw new Error(`Truck wall Discord member lookup failed (${response.status}); names not synced.`);
+    const body=await response.json().catch(()=>({}));
+    const seconds=Number(response.headers?.get('retry-after') || body.retry_after);
+    if (!Number.isFinite(seconds) || seconds<0 || seconds>60)
+      throw new Error('Truck wall Discord retry delay unavailable or too long; names not synced.');
+    await sleep(Math.max(1000,Math.ceil(seconds*1000)+250));
+  }
 }
 async function api(env, action, body, fetchImpl = fetch) {
   const response = await fetchImpl(base(env) + action, { method: body ? 'POST' : 'GET',
