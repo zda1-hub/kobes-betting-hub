@@ -36,3 +36,22 @@ test('paid VIP name lookup uses the verified KBH guild when the cron lacks DISCO
   await assert.rejects(()=>guildMember({DISCORD_TOKEN:'test'},'123456789012345678',
     async()=>({ok:false,status:403})),/lookup failed \(403\)/);
 });
+test('Discord 429 honors retry-after and stops after two retries',async()=>{
+  let calls=0;
+  const waits=[];
+  const fetchImpl=async()=>{
+    calls++;
+    return calls<3
+      ?{ok:false,status:429,headers:{get:()=>'.01'},json:async()=>({retry_after:.01})}
+      :{ok:true,json:async()=>({nick:'VIP'})};
+  };
+  const member=await guildMember({DISCORD_TOKEN:'test'},'123456789012345678',fetchImpl,ms=>{waits.push(ms);});
+  assert.equal(member.nick,'VIP');
+  assert.equal(calls,3);
+  assert.deepEqual(waits,[1000,1000]);
+  calls=0;
+  await assert.rejects(()=>guildMember({DISCORD_TOKEN:'test'},'123456789012345678',
+    async()=>{calls++;return {ok:false,status:429,headers:{get:()=>'.01'},json:async()=>({})};},
+    ()=>{}),/lookup failed \(429\)/);
+  assert.equal(calls,3);
+});
