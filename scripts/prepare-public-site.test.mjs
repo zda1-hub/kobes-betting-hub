@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
 
 import {
   injectMembershipConfig,
@@ -76,4 +77,24 @@ test('production site preparation includes every declared public asset', async (
   const redirects = await readFile(new URL('../.public-site/_redirects', import.meta.url), 'utf8');
   assert.match(redirects, /^\/cancel \/managemembership 301/m);
   assert.match(redirects, /^\/cancel\.html \/managemembership 301/m);
+});
+
+test('every built Discord link uses the shared invite', async () => {
+  const root = new URL('../.public-site/', import.meta.url);
+  const visit = async directory => {
+    let checked = 0;
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const target = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory);
+      if (entry.isDirectory()) { checked += await visit(target); continue; }
+      if (!entry.name.endsWith('.html')) continue;
+      const html = await readFile(target, 'utf8');
+      assert.doesNotMatch(html, /__DISCORD_INVITE_URL__/, target.href);
+      for (const [, url] of html.matchAll(/href="(https:\/\/discord\.gg\/[^"]+)"/g)) {
+        assert.equal(url, DISCORD_INVITE_URL, target.href);
+        checked += 1;
+      }
+    }
+    return checked;
+  };
+  assert.ok(await visit(root) > 0, 'expected at least one Discord link');
 });

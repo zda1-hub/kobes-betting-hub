@@ -13,8 +13,10 @@ const repository = new URL('../', import.meta.url);
 const isolated = await mkdtemp(path.join(tmpdir(), 'kbh-bento-release-'));
 const preparation = await readFile(new URL('scripts/prepare-public-site.mjs', repository), 'utf8');
 await mkdir(path.join(isolated, 'scripts'));
+await mkdir(path.join(isolated, 'config'));
 await cp(new URL('scripts/prepare-public-site.mjs', repository), path.join(isolated, 'scripts/prepare-public-site.mjs'));
 await cp(new URL('scripts/check-public-seo.mjs', repository), path.join(isolated, 'scripts/check-public-seo.mjs'));
+await cp(new URL('config/discord-invite.mjs', repository), path.join(isolated, 'config/discord-invite.mjs'));
 const publicPaths = ['publicFiles', 'guideFiles'].flatMap(name => vm.runInNewContext(preparation.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\]);`))[1]));
 for (const file of [...publicPaths, 'assets', 'data/exclusive-directory.json']) {
   const destination = path.join(isolated, file);
@@ -70,7 +72,8 @@ test('production email form supplies age, consent and honeypot to the existing h
   assert.match(html, /aria-describedby="email-consent-note"/);
   assert.match(html, /data-email-signup-status/);
   assert.match(html, /src="email-signup\.js/);
-  assert.match(html, /href="https:\/\/discord\.gg\/sB9vzGz2xj"/);
+  const { DISCORD_INVITE_URL } = await import('../config/discord-invite.mjs');
+  assert.ok(html.includes(`href="${DISCORD_INVITE_URL}"`));
   assert.doesNotMatch(html, /href="https:\/\/discord\.com\/channels\//);
   const source = await read('email-signup.js');
   assert.match(source, /api\/email\/subscribe/);
