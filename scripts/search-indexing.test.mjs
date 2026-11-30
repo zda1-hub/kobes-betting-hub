@@ -21,6 +21,7 @@ const pages = new Map([
   ['/proof', 'proof.html'],
   ['/approach', 'approach.html'],
   ['/refer', 'refer.html'],
+  ['/truck', 'truck.html'],
   ['/faq', 'faq.html'],
   ['/guides', 'guides/index.html'],
   ['/guides/how-to-choose-a-sports-betting-discord', 'guides/how-to-choose-a-sports-betting-discord.html'],
@@ -51,4 +52,9 @@ test('public links use final URLs and keep fragments', () => {
   );
   assert.equal(useCanonicalPageLinks('<a href="cancel.html">Manage</a>', 'index.html'), '<a href="/managemembership">Manage</a>');
   assert.equal(useCanonicalPageLinks('<a href="https://other.example/join.html">External</a>', 'index.html'), '<a href="https://other.example/join.html">External</a>');
+});
+
+test('the truck page is discoverable from the referral page', async () => {
+  const refer = await readFile(new URL('../refer.html', import.meta.url), 'utf8');
+  assert.match(refer, /href="truck\.html"/);
 });
