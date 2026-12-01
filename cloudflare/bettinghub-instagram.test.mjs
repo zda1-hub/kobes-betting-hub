@@ -91,6 +91,31 @@ async function connected(env, mock = providerMock()) {
   return { ...auth, result, mock };
 }
 
+test('scheduled maintenance refreshes an expiring connection once and leaves a fresh token alone', async () => {
+  const env = environment();
+  const mock = providerMock();
+  await connected(env, mock);
+  const now = Date.now();
+  env.DB.sql.prepare('UPDATE instagram_connections_v2 SET issued_at=?, expires_at=?').run(now - 40 * 86400000, now + 5 * 86400000);
+  assert.deepEqual(await __test.refreshConnectionIfDue(env, mock.fetch, now), { status: 'refreshed' });
+  const row = env.DB.sql.prepare('SELECT expires_at FROM instagram_connections_v2').get();
+  assert.ok(row.expires_at > now + 50 * 86400000);
+  const calls = mock.calls.length;
+  assert.deepEqual(await __test.refreshConnectionIfDue(env, mock.fetch, now), { status: 'not_due' });
+  assert.equal(mock.calls.length, calls);
+});
+
+test('scheduled maintenance never tries to refresh an already expired token', async () => {
+  const env = environment();
+  const mock = providerMock();
+  await connected(env, mock);
+  const now = Date.now();
+  env.DB.sql.prepare('UPDATE instagram_connections_v2 SET expires_at=?').run(now - 1);
+  const calls = mock.calls.length;
+  assert.deepEqual(await __test.refreshConnectionIfDue(env, mock.fetch, now), { status: 'expired_reauthorize' });
+  assert.equal(mock.calls.length, calls);
+});
+
 test('unconfigured service fails closed and never touches a provider', async () => {
   const env = environment(); delete env.INSTAGRAM_APP_SECRET;
   const never = () => { throw new Error('unexpected external call'); };

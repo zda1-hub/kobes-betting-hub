@@ -354,6 +354,26 @@ async function deliverCurrentMedia(env, fetchImpl = fetch, kind = 'story') {
 const deliverCurrentStory = (env, fetchImpl = fetch) => deliverCurrentMedia(env, fetchImpl, 'story');
 const deliverCurrentReel = (env, fetchImpl = fetch) => deliverCurrentMedia(env, fetchImpl, 'reel');
 
+// Long-lived Instagram tokens expire after roughly 60 days. Refresh them
+// before that deadline so a missed manual maintenance step cannot silently
+// stop Free Pick Reels. An expired or revoked token still needs owner consent.
+async function refreshConnectionIfDue(env, fetchImpl = fetch, now = Date.now()) {
+  if (!configured(env)) return { status: 'disabled' };
+  await schema(env);
+  const row = await env.DB.prepare('SELECT * FROM instagram_connections_v2 WHERE target = ?').bind(TARGET).first();
+  if (!row) return { status: 'not_connected' };
+  if (row.expires_at <= now) return { status: 'expired_reauthorize' };
+  if (row.expires_at - now > 14 * 86400000 || now - row.issued_at < 86400000) return { status: 'not_due' };
+  const token = await decrypt(row.encrypted_token, env);
+  const operation = crypto.randomUUID();
+  identity(await provider(env, operation, 'profile', { token }, fetchImpl), row.account_id);
+  const refreshed = tokenResult(await provider(env, operation, 'refresh', { token }, fetchImpl));
+  const updated = await env.DB.prepare('UPDATE instagram_connections_v2 SET encrypted_token = ?, issued_at = ?, expires_at = ?, checked_at = ? WHERE target = ? AND encrypted_token = ? RETURNING target').bind(await encrypt(refreshed.access_token, env), now, now + refreshed.expires_in * 1000, now, TARGET, row.encrypted_token).first();
+  if (!updated) return { status: 'already_refreshed' };
+  await audit(env, operation, 'TOKEN_REFRESHED', 'SUCCEEDED');
+  return { status: 'refreshed' };
+}
+
 async function deliverCalendarStories(env, fetchImpl = fetch) {
   if (!configured(env) || !publishingEnabled(env)) return { status: 'disabled' };
   await schema(env);
@@ -663,6 +683,7 @@ async function readJsonForm(request) {
 const worker = {
   fetch: (request, env) => handle(request, env),
   scheduled: (_controller, env, ctx) => ctx.waitUntil((async () => {
+    await refreshConnectionIfDue(env).catch(error => console.error(JSON.stringify({ service: 'instagram-refresh', error: error instanceof SafeError ? error.message : 'TOKEN_REFRESH_FAILED' })));
     await deliverCurrentStory(env).catch(error => console.error(JSON.stringify({ service: 'instagram-story', error: error instanceof SafeError ? error.message : 'STORY_DELIVERY_FAILED' })));
     await deliverCurrentReel(env).catch(error => console.error(JSON.stringify({ service: 'instagram-reel', error: error instanceof SafeError ? error.message : 'REEL_DELIVERY_FAILED' })));
     await deliverCalendarStories(env).catch(error => console.error(JSON.stringify({ service: 'calendar-story', error: error instanceof SafeError ? error.message : 'CALENDAR_DELIVERY_FAILED' })));
@@ -670,4 +691,4 @@ const worker = {
   })()),
 };
 export default worker;
-export const __test = { configured, encrypt, decrypt, identity, hash, readJson, pacificDate, publishingEnabled, reelsEnabled, publicationDateAllowed, deliverCurrentStory, deliverCurrentReel, deliverCalendarStories, deliverApprovedResultStories, freePickReelCaption, SCOPES };
+export const __test = { configured, encrypt, decrypt, identity, hash, readJson, pacificDate, publishingEnabled, reelsEnabled, publicationDateAllowed, refreshConnectionIfDue, deliverCurrentStory, deliverCurrentReel, deliverCalendarStories, deliverApprovedResultStories, freePickReelCaption, SCOPES };
