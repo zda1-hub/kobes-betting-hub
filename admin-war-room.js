@@ -37,15 +37,15 @@ function recent(value, minutes = 10) {
 }
 function workState(value, when) {
   const state = String(value || '').toLowerCase();
-  if (['publishing', 'creating_container', 'processing', 'rendering'].includes(state) && recent(when, 15)) return 'working';
+  if (['working', 'publishing', 'creating_container', 'processing', 'rendering'].includes(state) && recent(when, 15)) return 'working';
   if (['published', 'posted', 'sent', 'completed', 'approved'].includes(state) && recent(when, 5)) return 'recent';
   return 'idle';
 }
 
 // Kobe's proposed company structure. Only mapped receipt stations are described as connected.
 const departments = [
-  ['Executive AI Management', 'Strategy, delegation, quality control and daily briefings', []],
-  ['Social Media', 'Instagram, X, TikTok, YouTube and cross-platform reporting', ['Relay', 'Loop']],
+  ['Executive AI Management', 'Strategy, delegation, quality control and daily briefings', ['COO', 'CMO']],
+  ['Social Media', 'Instagram, X, TikTok, YouTube and cross-platform reporting', ['CMO', 'Relay', 'Loop']],
   ['Production', 'Graphics, video, writing, formatting and review', ['Scribe', 'Frame', 'Proof']],
   ['Daily Distribution', 'Play intake, research, write-ups, delivery and results', ['Scout']],
   ['Advertising', 'Creative, campaigns, budget monitoring and conversion reporting', []],
@@ -818,10 +818,25 @@ function stations(data) {
   const review = latest(activity?.resultStories);
   const x = latest(activity?.xPosts);
   const calendar = latest(activity?.calendar);
+  const reports = activity?.agents?.status === 'available' ? activity.agents.rows || [] : [];
+  const coo = reports.find((report) => report.agent === 'coo');
+  const cmo = reports.find((report) => report.agent === 'cmo');
+  const agentStatus = (report) => report?.status === 'completed' ? ['ok', 'Completed'] :
+    report?.status === 'working' && !recent(report.occurredAt, 15) ? ['unknown', 'Stale report'] :
+    report?.status === 'working' ? ['warn', 'Working'] :
+    report?.status === 'scheduled' ? ['warn', 'Scheduled'] :
+    report?.status === 'blocked' ? ['error', 'Blocked'] : ['unknown', 'Unconnected'];
+  const agentStation = (key, name, report) => station(key, name, 'Grok Bot desk', 'KBH STATUS FEED',
+    agentStatus(report),
+    report ? report.summary : 'No KBH-only status receipt. Grok Bot chat is not copied into this room.',
+    report?.occurredAt ? azTime(report.occurredAt) : null,
+    report ? workState(report.status, report.occurredAt) : 'idle');
   const pickStatus = pick ? ['ok', 'Available'] : ['unknown', 'No receipt'];
   const reelStatus = pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
   const cells = [
+    agentStation('coo', 'COO', coo),
+    agentStation('cmo', 'CMO', cmo),
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
       pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') : 'No current Free Pick receipt is available.',
       pick?.updatedAt ? azTime(pick.updatedAt) : null, recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
@@ -854,7 +869,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['source', 'script', 'render', 'review', 'x', 'instagram'];
+const workerKeys = ['coo', 'cmo', 'source', 'script', 'render', 'review', 'x', 'instagram'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -988,6 +1003,7 @@ function renderActivity(data) {
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
+  add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
   events.sort((a, b) => dateValue(b.when) - dateValue(a.when));
   query('[data-activity-count]').textContent = events.length ? events.length + ' recent receipts' : 'No receipts';
   query('[data-activity]').innerHTML = events.length ? events.slice(0, 18).map((event) =>
