@@ -20,14 +20,18 @@
     </section>
     <section class="login-panel" data-login-panel hidden><h2>Private room</h2><p>Sign in with an approved KBH Discord account to see operations.</p><a class="primary-link" data-login href="#">Sign in with Discord</a></section>
     <section class="room" data-room hidden aria-label="Content workflow">
-      <div class="room-header"><div><p class="kicker">THE FLOOR</p><h2>Content crew</h2></div><p>Connected stations use live receipts. Future stations stay clearly marked.</p></div>
-      <div class="isometric-floor" aria-hidden="true"></div>
-      <div class="stations" data-stations></div>
+      <div class="room-header"><div><p class="kicker">THE FLOOR</p><h2>Content crew</h2></div><div class="floor-controls" aria-label="Floor camera controls"><span data-camera-label>Touring the floor</span><button type="button" data-camera-prev aria-label="Previous worker">←</button><button type="button" data-camera-toggle aria-pressed="true">Pause tour</button><button type="button" data-camera-next aria-label="Next worker">→</button><button type="button" data-camera-reset>See all</button></div></div>
+      <div class="floor-viewport" data-floor-viewport aria-label="Interactive worker floor. Drag to look around or choose a worker.">
+        <div class="floor-world" data-floor-world><div class="room-shell" aria-hidden="true"><div class="room-back-wall"><div class="room-wall-sign">KBH HQ <span>CONTENT OPERATIONS</span></div><div class="room-wall-screen"><span data-wall-status>CHECKING RECEIPTS</span><i></i><i></i><i></i></div></div><div class="room-side-wall room-side-left"></div><div class="room-side-wall room-side-right"></div><div class="room-lane room-lane-one"></div><div class="room-lane room-lane-two"></div></div><div class="isometric-floor" aria-hidden="true"></div><div class="floor-beacon" aria-hidden="true"><span>KBH</span></div><div class="stations" data-stations></div></div>
+      </div>
+      <div class="worker-inspector" data-worker-inspector aria-live="polite"><span class="inspector-name" data-inspector-name>Choose a worker</span><strong data-inspector-job></strong><span class="inspector-state" data-inspector-state></span><p data-inspector-detail></p><small data-inspector-time></small></div>
+      <p class="floor-help">The camera tours the floor automatically. Select a bot or drag to explore. Animation is visual; the status above comes from real publishing receipts.</p>
     </section>
     <section class="lower" data-lower hidden>
       <div class="activity-panel"><div class="panel-head"><div><p class="kicker">RECEIPTS</p><h2>What happened</h2></div><span data-activity-count></span></div><div class="activity-list" data-activity></div></div>
       <aside class="side-panel"><div class="panel-head"><div><p class="kicker">NEXT UP</p><h2>Scheduled work</h2></div></div><div data-scheduled></div><div class="note"><strong>What this room can see</strong><p>Publisher queues, approved calendar posts, Instagram Reel deliveries and the latest Free Pick. Discord-only drafts and local bot steps are marked unconnected until they send receipts here.</p></div></aside>
     </section>
+    <section class="department-directory" data-departments hidden><div class="panel-head"><div><p class="kicker">KOBE'S ORG CHART</p><h2>Departments</h2></div><span>Roles from Kobe's plan · connected work is marked</span></div><div class="department-grid" data-department-grid></div></section>
     <p class="screen-note" data-status role="status" aria-live="polite"></p>
   </main>
   <script>window.__KBH_MEMBERSHIP_CONFIG__ = Object.freeze({"environment":"production","workerOrigin":"https://kobes-betting-hub-checkout.kobedirwin.workers.dev"});</script>
