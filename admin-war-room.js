@@ -71,7 +71,7 @@ function stations(data) {
   ];
   query('[data-stations]').innerHTML = cells.join('');
   const connection = query('[data-connection]');
-  connection.textContent = activity ? 'Publisher connected' : 'Publisher unavailable';
+  connection.textContent = activity ? 'Live' : 'Offline';
   connection.dataset.state = activity ? 'ready' : 'error';
 }
 
@@ -148,7 +148,7 @@ async function load() {
     query('[data-status]').textContent = error.message;
     const connection = query('[data-connection]');
     connection.dataset.state = 'error';
-    connection.textContent = 'Connection unavailable';
+    connection.textContent = 'Offline';
   } finally { loading = false; }
 }
 
