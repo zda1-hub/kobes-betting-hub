@@ -851,8 +851,9 @@ function stations(data) {
     report ? report.summary : 'No KBH-only status receipt. Grok Bot chat is not copied into this room.',
     report?.occurredAt ? azTime(report.occurredAt) : null,
     report ? workState(report.status, report.occurredAt) : 'idle');
-  const pickStatus = pick ? ['ok', 'Available'] : ['unknown', 'No receipt'];
-  const stalePendingReel = pick?.publishedDate && pick.publishedDate < pacificToday() && pick.instagramReelStatus === 'pending';
+  const pickIsCurrent = pick?.publishedDate === pacificToday();
+  const pickStatus = pickIsCurrent ? ['ok', 'Available'] : ['unknown', 'No current-day pick'];
+  const stalePendingReel = pick?.publishedDate && !pickIsCurrent && pick.instagramReelStatus === 'pending';
   const reelStatus = stalePendingReel ? ['unknown', 'No current-day pick'] :
     pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
@@ -860,13 +861,13 @@ function stations(data) {
     agentStation('coo', 'COO', coo),
     agentStation('cmo', 'CMO', cmo),
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
-      pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') : 'No current Free Pick receipt is available.',
-      pick?.updatedAt ? azTime(pick.updatedAt) : null, recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
+      pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') + (pickIsCurrent ? '.' : '. No pick published for today.') : 'No current Free Pick receipt is available.',
+      pick?.updatedAt ? azTime(pick.updatedAt) : null, pickIsCurrent && recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
     station('script', 'Scribe', 'Copy handoff', 'APPROVED COPY', copyStatus,
       copyDetail, copyTime ? azTime(copyTime) : null, recent(copyTime, 5) ? 'recent' : 'idle'),
-    station('render', 'Frame', 'Video render', 'REEL ASSET', pick?.reelUrl ? ['ok', 'Asset ready'] : ['unknown', 'No receipt'],
-      pick?.reelUrl ? 'A Reel asset exists for the current Free Pick.' : 'No current Reel asset receipt is available.',
-      pick?.updatedAt ? azTime(pick.updatedAt) : null, pick?.reelUrl && recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
+    station('render', 'Frame', 'Video render', 'REEL ASSET', pickIsCurrent && pick?.reelUrl ? ['ok', 'Asset ready'] : ['unknown', 'No current-day asset'],
+      pickIsCurrent && pick?.reelUrl ? 'A Reel asset exists for today’s Free Pick.' : 'No Reel asset for a Free Pick published today.',
+      pick?.updatedAt ? azTime(pick.updatedAt) : null, pickIsCurrent && pick?.reelUrl && recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
     station('review', 'Proof', 'Review desk', 'RESULT STORY', stateFor(review?.state),
       review ? 'Latest result story: ' + (review.state || 'state unavailable') + '.' : 'No result-story review receipt is available.',
       review?.createdAt ? azTime(review.createdAt) : null, workState(review?.state, review?.createdAt)),
