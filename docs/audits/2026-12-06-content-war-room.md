@@ -14,7 +14,7 @@ State: local branch only, not published. The site route and both Workers must be
 
 Requested: make the live operations floor resemble the supplied worker-room video, with a visible name and individual robot station for each pipeline role. Before: six flat status cards with small robot-head icons. After: six named workers (Scout, Scribe, Frame, Proof, Relay, Loop) occupy neon floor platforms with full-body robot artwork and individual consoles; the same authenticated receipts still supply each station's status and time. Scribe remains explicitly unconnected. No backend, publishing action, role, or permission changed.
 
-Affected files: `admin-war-room.js`, `admin-war-room.css`. Verification: site build passed; populated local WebKit screenshots were inspected at desktop, 390px and 320px. The 320px worker names, status labels and body text fit within their stations. The local screenshot uses fixture data; live status is verified separately after deployment. State: local branch pending release.
+Affected files: `admin-war-room.js`, `admin-war-room.css`. Verification: site build and five focused site tests passed; populated local WebKit screenshots were inspected at desktop, 390px and 320px. The 320px worker names, status labels and body text fit within their stations. The local screenshot uses fixture data; live status was verified separately in Arc after deployment. PR #529 merged as `0b3fa8b`; site Worker version `84520112-ad0e-41c3-8da9-691d0333b9b0` deployed. The live signed-in page showed all six names and current receipts; its screenshot confirmed the robot floor rendered. State: published.
 
 ## Deployment follow-up — December 6, 2026
 
