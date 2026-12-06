@@ -57,7 +57,7 @@ test('Story eligibility uses the same Pacific operating date as Free Pick approv
   assert.equal(__test.pacificDate(new Date('2026-11-02T07:30:00.000Z')), '2026-11-01');
   assert.equal(__test.pacificDate(new Date('2026-11-02T08:30:00.000Z')), '2026-11-02');
 });
-function providerMock({ username = 'kobebettinghub', type = 'Business', granted = __test.SCOPES.join(','), expires = 5184000, nested = true } = {}) {
+function providerMock({ username = 'thbettinghub', accountId = '98765432101234567', type = 'Business', granted = __test.SCOPES.join(','), expires = 5184000, nested = true } = {}) {
   const calls = [];
   return {
     calls,
@@ -68,7 +68,7 @@ function providerMock({ username = 'kobebettinghub', type = 'Business', granted 
       calls.push({ url: parsed, method: init.method || 'GET', body: init.body });
       let result;
       if (parsed.hostname === 'api.instagram.com') result = { access_token: 'short-token-fixture', user_id: '111', permissions: granted };
-      else if (parsed.pathname.endsWith('/me')) result = { user_id: '98765432101234567', username, account_type: type };
+      else if (parsed.pathname.endsWith('/me')) result = { user_id: accountId, username, account_type: type };
       else result = { access_token: longToken, expires_in: expires, token_type: 'bearer' };
       if (nested && (parsed.hostname === 'api.instagram.com' || parsed.pathname.endsWith('/me'))) result = { data: [result] };
       return Response.json(result, { headers: { 'x-fb-trace-id': 'fixture-trace' } });
@@ -158,7 +158,7 @@ test('invitation GET is preview-safe; POST starts consent with only two scopes a
 test('correct Business account stores only encrypted token and redacted append-only audit', async () => {
   const env = environment(); const { result, mock } = await connected(env);
   assert.equal(result.status, 200);
-  assert.match(await result.text(), /Connected @kobebettinghub successfully/);
+  assert.match(await result.text(), /Connected @thbettinghub successfully/);
   assert.equal(mock.calls.length, 3);
   assert.equal(mock.calls[0].body.get('grant_type'), 'authorization_code');
   assert.equal(mock.calls[0].body.get('redirect_uri'), `${ORIGIN}/auth/instagram/callback`);
@@ -181,22 +181,37 @@ test('root-shaped provider responses also connect without assuming data arrays',
   assert.equal((await connected(environment(), providerMock({ nested: false }))).result.status, 200);
 });
 
-test('owner account switch pins invites, consent, stored credentials and status to kobebettinghub', async () => {
+test('renamed account pins invites and public identity while preserving its stored credential', async () => {
   const env = environment();
   const invite = await (await handle(operatorRequest('invite'), env)).json();
-  assert.equal(invite.target, 'kobebettinghub');
+  assert.equal(invite.target, 'thbettinghub');
   const url = new URL(invite.authorizeUrl);
   const consent = await (await handle(request(url.pathname + url.search), env)).text();
-  assert.match(consent, /Authorize @kobebettinghub/);
+  assert.match(consent, /Authorize @thbettinghub/);
   assert.doesNotMatch(consent, /Authorize @bettinhub|or connect Kobe's Locks/);
-  assert.equal((await connected(env, providerMock({ username: 'KobeBettingHub' }))).result.status, 200);
+  assert.equal((await connected(env, providerMock({ username: 'THBettingHub' }))).result.status, 200);
   assert.equal(env.DB.sql.prepare('SELECT target FROM instagram_connections_v2').get().target, 'kobebettinghub');
-  assert.equal((await (await handle(operatorRequest('status', 'GET'), env)).json()).target, 'kobebettinghub');
-  assert.throws(() => __test.identity({ username: 'bettinhub', account_type: 'Business', user_id: '111' }), /USE_KOBEBETTINGHUB/);
+  assert.equal((await (await handle(operatorRequest('status', 'GET'), env)).json()).target, 'thbettinghub');
+  assert.throws(() => __test.identity({ username: 'kobebettinghub', account_type: 'Business', user_id: '111' }), /USE_THBETTINGHUB/);
   assert.throws(() => env.DB.sql.exec("UPDATE instagram_connections_v2 SET target='bettinhub'"), /CHECK constraint/);
 });
 
-test('scheduled Story delivery finds the connected kobebettinghub account before reading the current pick', async () => {
+test('renamed account reauthorizes its existing row only when the provider account ID matches', async () => {
+  const env = environment();
+  assert.equal((await connected(env)).result.status, 200);
+  const original = env.DB.sql.prepare('SELECT account_id, encrypted_token FROM instagram_connections_v2').get();
+  assert.equal((await connected(env, providerMock({ username: 'THBETTINGHUB' }))).result.status, 200);
+  const updated = env.DB.sql.prepare('SELECT account_id, encrypted_token FROM instagram_connections_v2').get();
+  assert.equal(updated.account_id, original.account_id);
+  assert.notEqual(updated.encrypted_token, original.encrypted_token);
+  assert.equal(await __test.decrypt(updated.encrypted_token, env), longToken);
+  assert.equal(env.DB.sql.prepare('SELECT count(*) AS n FROM instagram_connections_v2').get().n, 1);
+  const rejected = await connected(env, providerMock({ accountId: '22222222222222222' }));
+  assert.equal(rejected.result.status, 409);
+  assert.equal(env.DB.sql.prepare('SELECT account_id FROM instagram_connections_v2').get().account_id, original.account_id);
+});
+
+test('scheduled Story delivery finds the connected renamed account before reading the current pick', async () => {
   const env = environment();
   env.INSTAGRAM_PUBLISHING_ENABLED = 'true';
   env.INSTAGRAM_NOT_BEFORE_DATE = '2026-09-21';
@@ -622,7 +637,7 @@ test('owner-corrected account does not reuse legacy credentials', async () => {
   env.DB.sql.exec(`CREATE TABLE instagram_connections (target TEXT PRIMARY KEY, account_id TEXT, encrypted_token TEXT);
     INSERT INTO instagram_connections VALUES ('kobesbettinhub', '12345', 'legacy-token-must-not-be-read');`);
   const status = await (await handle(operatorRequest('status', 'GET'), env)).json();
-  assert.equal(status.target, 'kobebettinghub');
+  assert.equal(status.target, 'thbettinghub');
   assert.equal(status.connected, false);
   assert.equal(env.DB.sql.prepare('SELECT count(*) AS n FROM instagram_connections').get().n, 1);
   assert.equal((await connected(env)).result.status, 200);
