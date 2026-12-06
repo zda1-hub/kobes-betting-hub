@@ -164,6 +164,7 @@ async function handleRequest(request, env, ctx) {
   }
   if (url.pathname === "/api/email/subscribe" && request.method === "POST") return subscribeEmail(request, env, ctx);
   if (url.pathname === "/api/admin/email-stats" && request.method === "GET") return emailStats(request, env);
+  if (url.pathname === "/api/admin/war-room" && request.method === "GET") return warRoomSnapshot(request, env);
   if (url.pathname.startsWith('/api/admin/road-to-truck/')) {
     if (!await hasBearer(request, env.ROAD_TO_TRUCK_SECRET)) return json({ error: 'Unauthorized' }, 401);
     return roadToTruck(request, env, { postX: (text, parent, image) => postRoadToTruckX(text, parent, image, env) });
@@ -317,6 +318,32 @@ async function emailStats(request, env) {
   return json({ activeSubscribers: Number(active?.count || 0), optIns: Number(optedIn?.count || 0),
     unlocks: Number(unlocks?.count || 0), unlocksWithPick: Number(withPick?.count || 0),
     pickEmailsSent: Number(delivered?.count || 0), pickEmailsPending: Number(pending?.count || 0) }, 200,
+    { 'cache-control': 'no-store' });
+}
+
+async function warRoomSnapshot(request, env) {
+  if (!await hasBearer(request, env.DASHBOARD_STATS_SECRET)) return json({ error: 'Unauthorized' }, 401);
+  if (!env.DB) return json({ error: 'Operations data unavailable' }, 503);
+  const read = async (sql) => {
+    try { return { status: 'available', rows: (await env.DB.prepare(sql).all()).results }; }
+    catch { return { status: 'unavailable', rows: [] }; }
+  };
+  const [calendar, xPosts, reels, resultStories, truck] = await Promise.all([
+    read(`SELECT id, scheduled_at AS scheduledAt, x_state AS xState, x_post_id AS xPostId,
+      x_error IS NOT NULL AS xHasError, ig_state AS igState, ig_media_id AS igMediaId,
+      ig_error IS NOT NULL AS igHasError
+      FROM calendar_posts ORDER BY scheduled_at DESC LIMIT 30`),
+    read(`SELECT id, scheduled_at AS scheduledAt, status, published_at AS publishedAt,
+      x_post_id AS xPostId, last_error IS NOT NULL AS hasError FROM approved_posts ORDER BY created_at DESC LIMIT 30`),
+    read(`SELECT pick_id AS pickId, operating_date AS operatingDate, state,
+      attempted_at AS attemptedAt, published_at AS publishedAt, last_error IS NOT NULL AS hasError
+      FROM instagram_reel_deliveries ORDER BY operating_date DESC LIMIT 30`),
+    read(`SELECT pick_id AS pickId, state, created_at AS createdAt, published_at AS publishedAt,
+      last_error IS NOT NULL AS hasError FROM instagram_result_stories ORDER BY created_at DESC LIMIT 20`),
+    read(`SELECT id, platform, status, claimed_at AS claimedAt, posted_at AS postedAt,
+      post_id AS postId FROM posted_log ORDER BY claimed_at DESC LIMIT 20`),
+  ]);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck }, 200,
     { 'cache-control': 'no-store' });
 }
 

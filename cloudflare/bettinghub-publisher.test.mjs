@@ -80,6 +80,22 @@ function memoryD1() {
   };
 }
 
+test('war room receipts require the service secret and omit post text', async () => {
+  const env = { DB: memoryD1(), DASHBOARD_STATS_SECRET: 'private-war-room-secret' };
+  const url = 'https://publisher.test/api/admin/war-room';
+  assert.equal((await worker.fetch(new Request(url), env)).status, 401);
+  await env.DB.prepare('CREATE TABLE approved_posts (id TEXT, scheduled_at TEXT, status TEXT, published_at TEXT, x_post_id TEXT, last_error TEXT, created_at TEXT, body TEXT)').run();
+  await env.DB.prepare("INSERT INTO approved_posts VALUES ('a1','2026-12-06T18:00:00Z','published','2026-12-06T18:01:00Z','123',NULL,'2026-12-06T17:00:00Z','private draft text')").run();
+  const response = await worker.fetch(new Request(url, { headers: { authorization: 'Bearer private-war-room-secret' } }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = await response.json();
+  assert.equal(body.xPosts.rows[0].status, 'published');
+  assert.equal(body.calendar.status, 'unavailable');
+  assert.doesNotMatch(JSON.stringify(body), /private draft text/);
+  env.DB.close();
+});
+
 test('a separately approved Free Pick result reserves one Instagram Story without an X post', async () => {
   const env = { DB: memoryD1(), FREE_PICK_KV: memoryKv(), FREE_PICK_SITE_PUBLISH_SECRET: 'fixture-secret' };
   const bytes = Buffer.alloc(1024, 0);

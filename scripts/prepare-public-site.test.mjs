@@ -73,6 +73,10 @@ test('production site preparation includes every declared public asset', async (
   assert.match(await readFile(new URL('../.public-site/x-pixel.js', import.meta.url), 'utf8'), /tw-rht3t-rhuz6/);
   const privatePage = await readFile(new URL('../.public-site/admin-analytics.html', import.meta.url), 'utf8');
   assert.doesNotMatch(privatePage, /\/x-pixel\.js/);
+  const warRoom = await readFile(new URL('../.public-site/admin/war-room/index.html', import.meta.url), 'utf8');
+  assert.match(warRoom, /Content War Room/);
+  assert.doesNotMatch(warRoom, /\/x-pixel\.js|\/analytics\.js|\/meta-pixel\.js/);
+  assert.match(privatePage, /href="\/admin\/war-room"/);
   assert.doesNotMatch(home, /facebook\.com\/tr\?/);
   const redirects = await readFile(new URL('../.public-site/_redirects', import.meta.url), 'utf8');
   assert.match(redirects, /^\/cancel \/managemembership 301/m);

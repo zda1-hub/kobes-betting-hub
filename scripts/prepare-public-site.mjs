@@ -8,7 +8,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const outputRoot = path.join(projectRoot, '.public-site');
 export const productionMembershipWorkerOrigin = 'https://kobes-betting-hub-checkout.kobedirwin.workers.dev';
 
-const membershipConfigFiles = ['index.html', 'join.html', 'membership.html', 'cancel.html', 'welcome.html', 'admin-analytics.html', 'member.html', 'partner.html'];
+const membershipConfigFiles = ['index.html', 'join.html', 'membership.html', 'cancel.html', 'welcome.html', 'admin-analytics.html', 'admin-war-room.html', 'member.html', 'partner.html'];
 const membershipConfigPattern = /window\.__KBH_MEMBERSHIP_CONFIG__ = Object\.freeze\(\{[^\n]*\}\);/g;
 
 const guideFiles = [
@@ -119,6 +119,9 @@ const publicFiles = [
   'admin-analytics.html',
   'admin-analytics.css',
   'admin-analytics.js',
+  'admin-war-room.html',
+  'admin-war-room.css',
+  'admin-war-room.js',
   'member.html',
   'member.js',
   'partner.html',
@@ -243,7 +246,7 @@ export async function preparePublicSite({ env = process.env } = {}) {
     leadLabel: /^[A-Za-z0-9_-]+$/.test(env.KBH_GOOGLE_ADS_LEAD_LABEL || '') ? env.KBH_GOOGLE_ADS_LEAD_LABEL : '',
     purchaseLabel: /^[A-Za-z0-9_-]+$/.test(env.KBH_GOOGLE_ADS_PURCHASE_LABEL || '') ? env.KBH_GOOGLE_ADS_PURCHASE_LABEL : '',
   } : { gtm: '', ga4: '', googleAds: '', leadLabel: '', purchaseLabel: '' };
-  const htmlFiles = [...publicFiles, ...guideFiles].filter(file => file.endsWith('.html') && !/^(?:admin|member|partner|creator)(?:-analytics)?\.html$/.test(file));
+  const htmlFiles = [...publicFiles, ...guideFiles].filter(file => file.endsWith('.html') && !/^(?:admin(?:-analytics|-war-room)?|member|partner|creator)\.html$/.test(file));
   await Promise.all(htmlFiles.map(async file => {
     const outputPath = path.join(outputRoot, file);
     const source = await readFile(outputPath, 'utf8');
@@ -283,6 +286,8 @@ export async function preparePublicSite({ env = process.env } = {}) {
   // One source of truth, including environment-specific secure portal config.
   await cp(path.join(outputRoot, 'cancel.html'), path.join(outputRoot, 'managemembership.html'));
   await cp(path.join(outputRoot, 'admin-analytics.html'), path.join(outputRoot, 'admin', 'analytics', 'index.html'));
+  await mkdir(path.join(outputRoot, 'admin', 'war-room'), { recursive: true });
+  await cp(path.join(outputRoot, 'admin-war-room.html'), path.join(outputRoot, 'admin', 'war-room', 'index.html'));
 
   await cp(path.join(projectRoot, 'assets'), path.join(outputRoot, 'assets'), { recursive: true });
   await cp(
