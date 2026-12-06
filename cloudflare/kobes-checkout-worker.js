@@ -3210,6 +3210,25 @@ async function readAdminSession(request, env) {
   } catch { return null; }
 }
 
+async function adminWarRoom(request, env, origin) {
+  if (!await readAdminSession(request, env)) return json({ error: 'Admin sign-in required.' }, 401, origin);
+  if (!env.PUBLISHER_SERVICE || !env.DASHBOARD_STATS_SECRET)
+    return json({ observedAt: new Date().toISOString(), status: 'source_unavailable', freePick: null, activity: null }, 200, origin);
+  const base = 'https://bettinghub-publisher.kobedirwin.workers.dev';
+  const requests = [
+    new Request(`${base}/api/free-pick/current`, { signal: AbortSignal.timeout(8000) }),
+    new Request(`${base}/api/admin/war-room`, { headers: { Authorization: `Bearer ${env.DASHBOARD_STATS_SECRET}` }, signal: AbortSignal.timeout(8000) }),
+  ];
+  const [pick, activity] = await Promise.all(requests.map(async (source) => {
+    try {
+      const response = await env.PUBLISHER_SERVICE.fetch(source);
+      return response.ok ? await response.json() : null;
+    } catch { return null; }
+  }));
+  return json({ observedAt: new Date().toISOString(), status: activity ? 'available' : 'source_unavailable',
+    freePick: pick, activity }, 200, origin);
+}
+
 async function adminCommunityReferralReview(request, env, origin) {
   const admin = await readAdminSession(request, env);
   if (!admin) return json({ error: 'Admin sign-in required.' }, 401, origin);
@@ -4236,6 +4255,7 @@ export default {
     }
     if (request.method === 'POST' && url.pathname === '/cancel/feedback') return saveCancellationFeedback(request, env, origin);
     if (request.method === 'GET' && url.pathname === '/admin/analytics') return adminAnalytics(request, env, origin);
+    if (request.method === 'GET' && url.pathname === '/admin/war-room') return adminWarRoom(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/admin/discord-setup-alert') return adminDiscordSetupAlert(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/admin/retry-vip') return adminRetryVip(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/analytics/event') return collectAnalytics(request, env, origin);
