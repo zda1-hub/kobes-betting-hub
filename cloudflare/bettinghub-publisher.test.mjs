@@ -97,7 +97,7 @@ test('war room receipts require the service secret and omit post text', async ()
   env.DB.close();
 });
 
-test('external CMO and COO receipts are KBH-only, private and idempotent', async () => {
+test('external CMO receipts are KBH-only, private and idempotent', async () => {
   const env = { DB: memoryD1(), DASHBOARD_STATS_SECRET: 'war-room-read', KBH_AGENT_REPORT_SECRET: 'agent-write' };
   await env.DB.prepare(`CREATE TABLE war_room_agent_reports (event_id TEXT PRIMARY KEY, agent TEXT, status TEXT,
     area TEXT, summary TEXT, occurred_at TEXT, received_at TEXT)`).run();
@@ -109,6 +109,7 @@ test('external CMO and COO receipts are KBH-only, private and idempotent', async
     body: JSON.stringify(body) }), env);
   assert.equal((await post(report, 'wrong-key')).status, 401);
   assert.equal((await post({ ...report, project: 'kaimaz' })).status, 400);
+  assert.equal((await post({ ...report, agent: 'coo' })).status, 400);
   assert.equal((await post({ ...report, summary: 'Kaimaz Stripe says $0 and email me at a@b.com' })).status, 400);
   assert.equal((await post({ ...report, summary: 'x'.repeat(3000) })).status, 413);
   assert.deepEqual(await (await post(report)).json(), { ok: true, accepted: true });

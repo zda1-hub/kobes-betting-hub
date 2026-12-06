@@ -345,7 +345,7 @@ async function warRoomSnapshot(request, env) {
       post_id AS postId FROM posted_log ORDER BY claimed_at DESC LIMIT 20`),
   ]);
   const agents = await read(`SELECT agent, status, area, summary, occurred_at AS occurredAt
-    FROM war_room_agent_reports WHERE occurred_at >= datetime('now', '-2 days')
+    FROM war_room_agent_reports WHERE agent = 'cmo' AND occurred_at >= datetime('now', '-2 days')
     ORDER BY occurred_at DESC LIMIT 30`);
   return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents }, 200,
     { 'cache-control': 'no-store' });
@@ -381,7 +381,7 @@ async function receiveWarRoomAgentReport(request, env) {
   // Accept short KBH work updates only. The shared room must not ingest private
   // cross-venture transcripts, financial details, personal contact data, or secrets.
   if (report?.project !== 'kbh' || !/^[a-zA-Z0-9_-]{8,80}$/.test(eventId)
-      || !['cmo', 'coo'].includes(report?.agent)
+      || report?.agent !== 'cmo'
       || !['working', 'scheduled', 'completed', 'blocked'].includes(report?.status)
       || !['social', 'content', 'video', 'review', 'analytics', 'operations'].includes(area)
       || summary.length < 8 || summary.length > 240
