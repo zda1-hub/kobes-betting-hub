@@ -51,7 +51,7 @@ function workState(value, when) {
 
 // Kobe's proposed company structure. Only mapped receipt stations are described as connected.
 const departments = [
-  ['Executive AI Management', 'Strategy, delegation, quality control and daily briefings', ['COO', 'CMO']],
+  ['Executive AI Management', 'Strategy, delegation, quality control and daily briefings', ['CMO']],
   ['Social Media', 'Instagram, X, TikTok, YouTube and cross-platform reporting', ['CMO', 'Relay', 'Loop']],
   ['Production', 'Graphics, video, writing, formatting and review', ['Scribe', 'Frame', 'Proof']],
   ['Daily Distribution', 'Play intake, research, write-ups, delivery and results', ['Scout']],
@@ -839,7 +839,6 @@ function stations(data) {
     : copyHandoff ? 'An approved X post was queued. Drafting activity before approval is not tracked.'
       : 'No approved copy handoff receipt is available.';
   const reports = activity?.agents?.status === 'available' ? activity.agents.rows || [] : [];
-  const coo = reports.find((report) => report.agent === 'coo');
   const cmo = reports.find((report) => report.agent === 'cmo');
   const agentStatus = (report) => report?.status === 'completed' ? ['ok', 'Completed'] :
     report?.status === 'working' && !recent(report.occurredAt, 15) ? ['unknown', 'Stale report'] :
@@ -858,7 +857,6 @@ function stations(data) {
     pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
   const cells = [
-    agentStation('coo', 'COO', coo),
     agentStation('cmo', 'CMO', cmo),
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
       pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') + (pickIsCurrent ? '.' : '. No pick published for today.') : 'No current Free Pick receipt is available.',
@@ -893,7 +891,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['coo', 'cmo', 'source', 'script', 'render', 'review', 'x', 'instagram'];
+const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
