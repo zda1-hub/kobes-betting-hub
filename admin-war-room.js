@@ -32,11 +32,14 @@ function stateFor(value) {
   return ['unknown', state ? state.replaceAll('_', ' ') : 'No receipt'];
 }
 
-function station(key, title, subtitle, status, detail, time) {
-  return '<article class="station" data-state="' + escapeHtml(status[0]) + '"><div class="robot" aria-hidden="true"><i></i></div>' +
-    '<div class="station-top"><div><h3>' + escapeHtml(title) + '</h3><small>' + escapeHtml(subtitle) +
-    '</small></div><span class="status-chip">' + escapeHtml(status[1]) + '</span></div><p>' + escapeHtml(detail) +
-    '</p><time>' + escapeHtml(time || 'No timestamp') + '</time></article>';
+function station(key, name, title, subtitle, status, detail, time) {
+  return '<article class="station" data-worker="' + escapeHtml(key) + '" data-state="' + escapeHtml(status[0]) + '">' +
+    '<div class="worker-scene" aria-hidden="true"><div class="worker-platform"></div><div class="worker-console"><span></span><span></span><span></span></div>' +
+    '<div class="worker-bot"><span class="bot-antenna"></span><span class="bot-head"><i></i></span><span class="bot-body"><i></i></span>' +
+    '<span class="bot-arm bot-arm-left"></span><span class="bot-arm bot-arm-right"></span><span class="bot-foot bot-foot-left"></span><span class="bot-foot bot-foot-right"></span></div>' +
+    '<span class="worker-orb"></span></div><div class="station-copy"><div class="station-top"><div><span class="worker-name">' + escapeHtml(name) +
+    '</span><h3>' + escapeHtml(title) + '</h3><small>' + escapeHtml(subtitle) + '</small></div><span class="status-chip">' +
+    escapeHtml(status[1]) + '</span></div><p>' + escapeHtml(detail) + '</p><time>' + escapeHtml(time || 'No timestamp') + '</time></div></article>';
 }
 
 function stations(data) {
@@ -50,21 +53,21 @@ function stations(data) {
   const reelStatus = pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
   const cells = [
-    station('source', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
+    station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
       pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') : 'No current Free Pick receipt is available.',
       pick?.updatedAt ? azTime(pick.updatedAt) : null),
-    station('script', 'Script desk', 'DRAFT / EDIT', ['unknown', 'Unconnected'],
+    station('script', 'Scribe', 'Script desk', 'DRAFT / EDIT', ['unknown', 'Unconnected'],
       'Draft and edit steps do not send telemetry to this room yet.', null),
-    station('render', 'Video render', 'REEL ASSET', pick?.reelUrl ? ['ok', 'Asset ready'] : ['unknown', 'No receipt'],
+    station('render', 'Frame', 'Video render', 'REEL ASSET', pick?.reelUrl ? ['ok', 'Asset ready'] : ['unknown', 'No receipt'],
       pick?.reelUrl ? 'A Reel asset exists for the current Free Pick.' : 'No current Reel asset receipt is available.',
       pick?.updatedAt ? azTime(pick.updatedAt) : null),
-    station('review', 'Review desk', 'RESULT STORY', stateFor(review?.state),
+    station('review', 'Proof', 'Review desk', 'RESULT STORY', stateFor(review?.state),
       review ? 'Latest result story: ' + (review.state || 'state unavailable') + '.' : 'No result-story review receipt is available.',
       review?.createdAt ? azTime(review.createdAt) : null),
-    station('x', 'X publishing', 'SOCIAL POST', stateFor(x?.status || pick?.xStatus),
+    station('x', 'Relay', 'X publishing', 'SOCIAL POST', stateFor(x?.status || pick?.xStatus),
       x ? 'Latest queued X item: ' + (x.status || 'state unavailable') + '.' : 'No X publishing receipt is available.',
       x?.publishedAt || x?.scheduledAt ? azTime(x.publishedAt || x.scheduledAt) : null),
-    station('instagram', 'Instagram Reels', 'DELIVERY', reelStatus,
+    station('instagram', 'Loop', 'Instagram Reels', 'DELIVERY', reelStatus,
       pick?.instagramConnectionStatus === 'expired' ? 'Instagram connection expired. Reconnect the account before publishing.' :
         reel ? 'Latest Reel delivery: ' + (reel.state || 'state unavailable') + '.' : 'No Reel delivery receipt is available.',
       reel?.publishedAt || reel?.attemptedAt ? azTime(reel.publishedAt || reel.attemptedAt) : null),
