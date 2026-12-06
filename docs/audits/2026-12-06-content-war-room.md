@@ -10,6 +10,12 @@ Verification: production site build passed; focused publisher and site-build tes
 
 State: local branch only, not published. The site route and both Workers must be deployed before live data is available.
 
+## Named crew visual follow-up — December 6, 2026
+
+Requested: make the live operations floor resemble the supplied worker-room video, with a visible name and individual robot station for each pipeline role. Before: six flat status cards with small robot-head icons. After: six named workers (Scout, Scribe, Frame, Proof, Relay, Loop) occupy neon floor platforms with full-body robot artwork and individual consoles; the same authenticated receipts still supply each station's status and time. Scribe remains explicitly unconnected. No backend, publishing action, role, or permission changed.
+
+Affected files: `admin-war-room.js`, `admin-war-room.css`. Verification: site build passed; populated local WebKit screenshots were inspected at desktop, 390px and 320px. The 320px worker names, status labels and body text fit within their stations. The local screenshot uses fixture data; live status is verified separately after deployment. State: local branch pending release.
+
 ## Deployment follow-up — December 6, 2026
 
 PR #525 merged as `4ec45f0`. Deployed publisher Worker version `1d78c845-1b75-43c9-881f-2c84de448e35`, checkout Worker version `14035165-f331-4e04-890d-8a63f01bb3d0`, and site version `3827c3da-c018-4124-b501-aef60d20a5d4`. The page returned HTTP 200 at `https://kobesbettinghub.com/admin/war-room`; the checkout and publisher private endpoints returned HTTP 401 without credentials. Production publisher D1 contains all five queried receipt tables, with 13 calendar, 157 X queue, 18 Reel delivery, 26 result story, and 47 truck-log records at verification time. The public Free Pick receipt reported the Instagram connection and Reel delivery as expired, so the dashboard will show that problem until the owner reconnects Instagram. A live signed-in screenshot and private service-binding response remain unverified pending an admin browser session.
