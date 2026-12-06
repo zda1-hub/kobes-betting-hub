@@ -23,6 +23,13 @@ function azTime(value) {
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(date);
 }
 
+function pacificToday() {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const date = Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+  return `${date.year}-${date.month}-${date.day}`;
+}
+
 function latest(source) { return source?.status === 'available' ? source.rows?.[0] || null : null; }
 function stateFor(value) {
   const state = String(value || '').toLowerCase();
@@ -845,7 +852,9 @@ function stations(data) {
     report?.occurredAt ? azTime(report.occurredAt) : null,
     report ? workState(report.status, report.occurredAt) : 'idle');
   const pickStatus = pick ? ['ok', 'Available'] : ['unknown', 'No receipt'];
-  const reelStatus = pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
+  const stalePendingReel = pick?.publishedDate && pick.publishedDate < pacificToday() && pick.instagramReelStatus === 'pending';
+  const reelStatus = stalePendingReel ? ['unknown', 'No current-day pick'] :
+    pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
   const cells = [
     agentStation('coo', 'COO', coo),
@@ -865,6 +874,7 @@ function stations(data) {
       x ? 'Latest queued X item: ' + (x.status || 'state unavailable') + '.' : 'No X publishing receipt is available.',
       x?.publishedAt || x?.scheduledAt ? azTime(x.publishedAt || x.scheduledAt) : null, workState(x?.status, x?.publishedAt || x?.scheduledAt)),
     station('instagram', 'Loop', 'Instagram Reels', 'DELIVERY', reelStatus,
+      stalePendingReel ? 'The latest Free Pick is from ' + pick.publishedDate + '. Its pending Reel cannot auto-post on a later Pacific day.' :
       pick?.instagramConnectionStatus === 'expired' ? 'Instagram connection expired. Reconnect the account before publishing.' :
         reel ? 'Latest Reel delivery: ' + (reel.state || 'state unavailable') + '.' : 'No Reel delivery receipt is available.',
       reel?.publishedAt || reel?.attemptedAt ? azTime(reel.publishedAt || reel.attemptedAt) : null, workState(pick?.instagramReelStatus || reel?.state, reel?.attemptedAt || reel?.publishedAt)),
