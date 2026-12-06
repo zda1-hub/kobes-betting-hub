@@ -818,6 +818,19 @@ function stations(data) {
   const review = latest(activity?.resultStories);
   const x = latest(activity?.xPosts);
   const calendar = latest(activity?.calendar);
+  // An approved calendar upload or X queue entry is a real copy handoff.
+  // It does not prove that a draft writer ran, so label only the recorded step.
+  const copyHandoff = [
+    ...(activity?.calendar?.status === 'available' ? activity.calendar.rows || [] : []).map((row) => ({ kind: 'calendar', row })),
+    ...(activity?.xPosts?.status === 'available' ? activity.xPosts.rows || [] : []).map((row) => ({ kind: 'x', row }))
+  ].filter((item) => item.row?.createdAt)
+    .sort((a, b) => dateValue(b.row.createdAt) - dateValue(a.row.createdAt))[0];
+  const copyTime = copyHandoff?.row.createdAt;
+  const copyStatus = copyHandoff ? ['ok', 'Copy recorded'] : ['unknown', 'Unconnected'];
+  const copyDetail = copyHandoff?.kind === 'calendar'
+    ? 'Approved calendar copy and its media were stored for X and Instagram. Drafting activity before approval is not tracked.'
+    : copyHandoff ? 'An approved X post was queued. Drafting activity before approval is not tracked.'
+      : 'No approved copy handoff receipt is available.';
   const reports = activity?.agents?.status === 'available' ? activity.agents.rows || [] : [];
   const coo = reports.find((report) => report.agent === 'coo');
   const cmo = reports.find((report) => report.agent === 'cmo');
@@ -840,8 +853,8 @@ function stations(data) {
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
       pick ? 'Latest Free Pick: ' + (pick.publishedDate || 'date unavailable') : 'No current Free Pick receipt is available.',
       pick?.updatedAt ? azTime(pick.updatedAt) : null, recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),
-    station('script', 'Scribe', 'Script desk', 'DRAFT / EDIT', ['unknown', 'Unconnected'],
-      'Draft and edit steps do not send telemetry to this room yet.', null),
+    station('script', 'Scribe', 'Copy handoff', 'APPROVED COPY', copyStatus,
+      copyDetail, copyTime ? azTime(copyTime) : null, recent(copyTime, 5) ? 'recent' : 'idle'),
     station('render', 'Frame', 'Video render', 'REEL ASSET', pick?.reelUrl ? ['ok', 'Asset ready'] : ['unknown', 'No receipt'],
       pick?.reelUrl ? 'A Reel asset exists for the current Free Pick.' : 'No current Reel asset receipt is available.',
       pick?.updatedAt ? azTime(pick.updatedAt) : null, pick?.reelUrl && recent(pick?.updatedAt, 5) ? 'recent' : 'idle'),

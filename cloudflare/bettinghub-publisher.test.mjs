@@ -91,6 +91,7 @@ test('war room receipts require the service secret and omit post text', async ()
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const body = await response.json();
   assert.equal(body.xPosts.rows[0].status, 'published');
+  assert.equal(body.xPosts.rows[0].createdAt, '2026-12-06T17:00:00Z');
   assert.equal(body.calendar.status, 'unavailable');
   assert.doesNotMatch(JSON.stringify(body), /private draft text/);
   env.DB.close();

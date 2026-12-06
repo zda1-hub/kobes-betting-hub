@@ -330,11 +330,11 @@ async function warRoomSnapshot(request, env) {
     catch { return { status: 'unavailable', rows: [] }; }
   };
   const [calendar, xPosts, reels, resultStories, truck] = await Promise.all([
-    read(`SELECT id, scheduled_at AS scheduledAt, x_state AS xState, x_post_id AS xPostId,
+    read(`SELECT id, created_at AS createdAt, scheduled_at AS scheduledAt, x_state AS xState, x_post_id AS xPostId,
       x_error IS NOT NULL AS xHasError, ig_state AS igState, ig_media_id AS igMediaId,
       ig_error IS NOT NULL AS igHasError
       FROM calendar_posts ORDER BY scheduled_at DESC LIMIT 30`),
-    read(`SELECT id, scheduled_at AS scheduledAt, status, published_at AS publishedAt,
+    read(`SELECT id, created_at AS createdAt, scheduled_at AS scheduledAt, status, published_at AS publishedAt,
       x_post_id AS xPostId, last_error IS NOT NULL AS hasError FROM approved_posts ORDER BY created_at DESC LIMIT 30`),
     read(`SELECT pick_id AS pickId, operating_date AS operatingDate, state,
       attempted_at AS attemptedAt, published_at AS publishedAt, last_error IS NOT NULL AS hasError
