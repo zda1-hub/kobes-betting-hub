@@ -165,6 +165,7 @@ async function handleRequest(request, env, ctx) {
   if (url.pathname === "/api/email/subscribe" && request.method === "POST") return subscribeEmail(request, env, ctx);
   if (url.pathname === "/api/admin/email-stats" && request.method === "GET") return emailStats(request, env);
   if (url.pathname === "/api/admin/war-room" && request.method === "GET") return warRoomSnapshot(request, env);
+  if (url.pathname === "/api/ops/war-room/agent-report" && request.method === "POST") return receiveWarRoomAgentReport(request, env);
   if (url.pathname.startsWith('/api/admin/road-to-truck/')) {
     if (!await hasBearer(request, env.ROAD_TO_TRUCK_SECRET)) return json({ error: 'Unauthorized' }, 401);
     return roadToTruck(request, env, { postX: (text, parent, image) => postRoadToTruckX(text, parent, image, env) });
@@ -343,8 +344,57 @@ async function warRoomSnapshot(request, env) {
     read(`SELECT id, platform, status, claimed_at AS claimedAt, posted_at AS postedAt,
       post_id AS postId FROM posted_log ORDER BY claimed_at DESC LIMIT 20`),
   ]);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck }, 200,
+  const agents = await read(`SELECT agent, status, area, summary, occurred_at AS occurredAt
+    FROM war_room_agent_reports WHERE occurred_at >= datetime('now', '-2 days')
+    ORDER BY occurred_at DESC LIMIT 30`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents }, 200,
     { 'cache-control': 'no-store' });
+}
+
+async function receiveWarRoomAgentReport(request, env) {
+  if (!await hasBearer(request, env.KBH_AGENT_REPORT_SECRET)) return json({ error: 'Unauthorized' }, 401);
+  if (!env.DB) return json({ error: 'Operations data unavailable' }, 503);
+  if (Number(request.headers.get('content-length') || 0) > 2048) return json({ error: 'Report too large' }, 413);
+  let report;
+  try {
+    const reader = request.body?.getReader();
+    if (!reader) throw new Error('Empty report');
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2048) { await reader.cancel(); return json({ error: 'Report too large' }, 413); }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch { return json({ error: 'Invalid report' }, 400); }
+  const eventId = String(report?.eventId || '');
+  const summary = String(report?.summary || '').trim();
+  const occurredAt = String(report?.occurredAt || '');
+  const occurredTime = Date.parse(occurredAt);
+  const area = String(report?.area || '');
+  // Accept short KBH work updates only. The shared room must not ingest private
+  // cross-venture transcripts, financial details, personal contact data, or secrets.
+  if (report?.project !== 'kbh' || !/^[a-zA-Z0-9_-]{8,80}$/.test(eventId)
+      || !['cmo', 'coo'].includes(report?.agent)
+      || !['working', 'scheduled', 'completed', 'blocked'].includes(report?.status)
+      || !['social', 'content', 'video', 'review', 'analytics', 'operations'].includes(area)
+      || summary.length < 8 || summary.length > 240
+      || /(?:https?:\/\/|\b(?:kaimaz|stripe|customer|password|token|secret)\b|\$\s*\d|[\w.+-]+@[\w.-]+\.[a-z]{2,})/i.test(summary)
+      || !Number.isFinite(occurredTime) || occurredTime < Date.now() - 36 * 3600_000
+      || occurredTime > Date.now() + 5 * 60_000)
+    return json({ error: 'KBH-only status receipt required' }, 400);
+  try {
+    const result = await env.DB.prepare(`INSERT OR IGNORE INTO war_room_agent_reports
+      (event_id, agent, status, area, summary, occurred_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(eventId, report.agent, report.status, area, summary, new Date(occurredTime).toISOString(), new Date().toISOString()).run();
+    return json({ ok: true, accepted: Boolean(result.meta?.changes) }, 202, { 'cache-control': 'no-store' });
+  } catch { return json({ error: 'Report store unavailable' }, 503); }
 }
 
 function leadCors(request) {

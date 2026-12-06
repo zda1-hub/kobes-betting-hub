@@ -96,6 +96,31 @@ test('war room receipts require the service secret and omit post text', async ()
   env.DB.close();
 });
 
+test('external CMO and COO receipts are KBH-only, private and idempotent', async () => {
+  const env = { DB: memoryD1(), DASHBOARD_STATS_SECRET: 'war-room-read', KBH_AGENT_REPORT_SECRET: 'agent-write' };
+  await env.DB.prepare(`CREATE TABLE war_room_agent_reports (event_id TEXT PRIMARY KEY, agent TEXT, status TEXT,
+    area TEXT, summary TEXT, occurred_at TEXT, received_at TEXT)`).run();
+  const endpoint = 'https://publisher.test/api/ops/war-room/agent-report';
+  const report = { eventId: 'cmo-reel-20261206', project: 'kbh', agent: 'cmo', status: 'scheduled',
+    area: 'video', summary: 'Reel scheduled for 4:30 PM Arizona time.', occurredAt: new Date().toISOString() };
+  const post = (body, key = 'agent-write') => worker.fetch(new Request(endpoint, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body) }), env);
+  assert.equal((await post(report, 'wrong-key')).status, 401);
+  assert.equal((await post({ ...report, project: 'kaimaz' })).status, 400);
+  assert.equal((await post({ ...report, summary: 'Kaimaz Stripe says $0 and email me at a@b.com' })).status, 400);
+  assert.equal((await post({ ...report, summary: 'x'.repeat(3000) })).status, 413);
+  assert.deepEqual(await (await post(report)).json(), { ok: true, accepted: true });
+  assert.deepEqual(await (await post(report)).json(), { ok: true, accepted: false });
+  const privateResponse = await worker.fetch(new Request('https://publisher.test/api/admin/war-room', {
+    headers: { authorization: 'Bearer war-room-read' } }), env);
+  const snapshot = await privateResponse.json();
+  assert.equal(snapshot.agents.rows.length, 1);
+  assert.equal(snapshot.agents.rows[0].summary, report.summary);
+  assert.doesNotMatch(JSON.stringify(snapshot), /agent-write|Kaimaz Stripe/);
+  env.DB.close();
+});
+
 test('a separately approved Free Pick result reserves one Instagram Story without an X post', async () => {
   const env = { DB: memoryD1(), FREE_PICK_KV: memoryKv(), FREE_PICK_SITE_PUBLISH_SECRET: 'fixture-secret' };
   const bytes = Buffer.alloc(1024, 0);
