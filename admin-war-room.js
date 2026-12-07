@@ -1018,7 +1018,7 @@ function renderActivity(data) {
     for (const row of source.rows || []) {
       const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt || row.startedAt;
       if (!dateValue(when)) continue;
-      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when });
+      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : null });
     }
   }
   add(activity?.xPosts, 'X POST', (row) => 'X item ' + String(row.id || '').slice(0, 30), 'publishedAt', 'status');
@@ -1033,7 +1033,7 @@ function renderActivity(data) {
   query('[data-activity-count]').textContent = events.length ? events.length + ' recent receipts' : 'No receipts';
   query('[data-activity]').innerHTML = events.length ? events.slice(0, 18).map((event) =>
     '<div class="activity-item"><span class="kind">' + escapeHtml(event.label) + '</span><div><strong>' +
-    escapeHtml(event.name) + '</strong><small>' + escapeHtml(event.state.replaceAll('_', ' ')) + '</small></div><time>' +
+    escapeHtml(event.name) + '</strong><small>' + escapeHtml(event.state.replaceAll('_', ' ')) + (event.eventId ? ' · eventId: ' + escapeHtml(event.eventId) : '') + '</small></div><time>' +
     escapeHtml(azTime(event.when)) + '</time></div>').join('') :
     '<p class="empty">No publisher receipts are available yet. The room will show them as they arrive.</p>';
 }
@@ -1127,8 +1127,9 @@ document.querySelectorAll('[data-task]').forEach((button) => button.addEventList
     });
     if (response.status === 401) { token = ''; localStorage.removeItem('kbh.admin.session'); sessionStorage.removeItem('kbh.admin.session'); showSignIn('Session expired'); throw new Error('Sign in again to request a review.'); }
     if (!response.ok) throw new Error('Could not queue the review. Try again.');
+    const result = await response.json();
     delete pendingTaskIds[workflow];
-    status.textContent = 'Review queued. Results appear after the next scheduled check.';
+    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. Results appear after the next scheduled check.';
     await load();
   } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }
   finally { button.disabled = false; }

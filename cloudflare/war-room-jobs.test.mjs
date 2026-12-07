@@ -35,7 +35,7 @@ test('unavailable sources block only their own department workflow', async () =>
   await runWarRoomJobs({DB}, Date.parse('2026-12-07T14:00:00Z'));
   const rows = DB.db.prepare('SELECT workflow,status,summary FROM war_room_jobs ORDER BY workflow').all();
   assert.equal(rows[0].status,'completed'); assert.equal(rows[1].status,'blocked');
-  assert.match(rows[1].summary,/Unavailable: upcoming calendar/); DB.db.close();
+  assert.match(rows[1].summary,/Owner attention: source unavailable \(upcoming calendar\)/); DB.db.close();
 });
 test('expired running job is reclaimed while a fresh claim is preserved', async () => {
   const DB = await setup();

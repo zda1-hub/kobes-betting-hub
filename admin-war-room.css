@@ -67,7 +67,7 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .activity-list{display:grid;gap:9px}
 .activity-item{display:grid;grid-template-columns:82px minmax(0,1fr) auto;align-items:center;gap:13px;padding:12px 14px;border:1px solid #573767;border-radius:12px;background:#2b1b3a}
 .activity-item strong{display:block;font-size:14px}
-.activity-item small{display:block;color:var(--muted);font-size:12px}
+.activity-item small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .activity-item time{color:var(--muted);font-size:11px;white-space:nowrap}
 .activity-item a{color:#f6b5ff}
 .activity-item a:hover{text-decoration:none}
@@ -206,3 +206,5 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 @media(max-width:360px){.floor-world .stations{grid-template-columns:1fr}.floor-world .station{min-height:220px}}
 
 .task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.task-actions button{max-width:100%;min-width:0}.task-actions button:disabled{opacity:.6;cursor:wait}
+
+[data-task-status]{overflow-wrap:anywhere}

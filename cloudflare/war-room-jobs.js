@@ -63,6 +63,6 @@ export async function evaluateWarRoomWorkflow(db, workflow, now) {
       results.push(`${name}: ${Number(row.count)}`);
     } catch { missing.push(name); }
   }
-  if (missing.length) results.push(`Unavailable: ${missing.join(', ')}`);
+  if (missing.length) results.push(`Owner attention: source unavailable (${missing.join(', ')})`);
   return { status: missing.length ? 'blocked' : 'completed', summary: results.join('; ') };
 }
