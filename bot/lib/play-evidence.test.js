@@ -60,6 +60,7 @@ test('ESPN fills only missing evidence for the isolated athlete and exact market
     const packet = isolatePlayPacket(parent(), leg);
     let calls = 0;
     const result = await fillMissingEvidence(packet, {
+      allowStatisticalFill: true,
       timing: { status: 'UPCOMING', athlete: { id: `athlete-${index}`, fullName: leg.player_name } },
       fetchImpl: async url => {
         calls += 1;
@@ -75,6 +76,14 @@ test('ESPN fills only missing evidence for the isolated athlete and exact market
     assert.equal(buildSourcePickEmbed(presentation, 'FREE PICK').description, buildSourcePickApprovalEmbed(presentation, 'FREE PICK').description);
     assert.ok(!writeupDescription(packet).includes('Josh Allen'));
   }
+});
+
+test('sparse evidence is held by default without automatic statistical filler', async () => {
+  const packet = isolatePlayPacket(parent(), plays[1]);
+  const result = await fillMissingEvidence(packet, { fetchImpl: async () => { throw new Error('must not fetch'); } });
+  assert.equal(result.complete, false);
+  assert.equal(result.espnCalls, 0);
+  assert.match(result.reason, /filler disabled/);
 });
 
 test('a complete per-play source writeup makes no research call', async () => {

@@ -800,7 +800,7 @@ const proposedRoles = {
 function renderDepartments() {
   query('[data-department-grid]').innerHTML = departments.map(([name, purpose, workers]) =>
     '<article class="department"><span class="department-icon" aria-hidden="true"></span><h3>' + escapeHtml(name) +
-    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Planned · no live worker receipt') + '</small>' +
+    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
     '<details><summary>See proposed roles</summary>' + (proposedRoles[name] || []).map((team) =>
       '<div class="department-team"><strong>' + escapeHtml(team.name) + '</strong>' + (team.roles.length ? '<ul>' + team.roles.map((role) =>
         '<li>' + escapeHtml(role) + '</li>').join('') + '</ul>' : '') + '</div>').join('') + '</details></article>'

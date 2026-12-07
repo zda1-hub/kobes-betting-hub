@@ -6,12 +6,12 @@ const source = await readFile(new URL('../guides/learning.js', import.meta.url),
 function harness({fail=false, empty=false}={}) {
   let calls=0, handler, inserted=false;
   const status={textContent:'Loading guide…'};
-  const reader={dataset:{guideUrl:'odds.html'},setAttribute(){},removeAttribute(){},querySelector(){return status;},replaceChildren(){inserted=true;}};
+  const reader={dataset:{guideUrl:'odds.html'},setAttribute(){},removeAttribute(){},querySelector(){return status;},replaceChildren(node){if(node?.className==='learning-status') status.textContent=node.textContent; else inserted=true;}};
   const details={open:true,querySelector(){return reader;},addEventListener(_,fn){handler=fn;}};
   vm.runInNewContext(source, {
-    document:{querySelectorAll(){return [details];},createDocumentFragment(){return {append(){},querySelectorAll(){return [];}};}},
+    document:{querySelectorAll(){return [details];},querySelector(){return null;},addEventListener(){},createElement(){return {setAttribute(){},className:'',textContent:''};},createDocumentFragment(){return {append(){},querySelectorAll(){return [];}};}},
     DOMParser:class {parseFromString(){return {querySelector(){return empty?null:{querySelector(){return {textContent:'Guide'};}};}};}},
-    URL,WeakMap,AbortSignal,location:{href:'https://example.com/guides/',origin:'https://example.com'},
+    URL,WeakMap,AbortSignal,window:{},addEventListener(){},location:{href:'https://example.com/guides/',origin:'https://example.com',hash:''},
     matchMedia(){return {matches:true};},
     async fetch(){calls++;return {ok:!fail,url:'https://example.com/guides/odds',async text(){return '<main>Guide</main>';}};}
   });
