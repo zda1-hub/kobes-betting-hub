@@ -6,6 +6,7 @@ import { roadToTruck } from './road-to-truck.js';
 import { handle as nameWall } from './name-wall.js';
 import resultMetadata from '../result-metadata.js';
 import { runWarRoomBriefing } from './war-room-briefing.js';
+import { runWarRoomJobs } from './war-room-jobs.js';
 const CALLBACK_PATH = "/auth/x/callback";
 const START_PATH = "/auth/x/start";
 const TOKEN_ENDPOINT = "https://api.x.com/2/oauth2/token";
@@ -144,6 +145,7 @@ export default {
 
   scheduled(controller, env, ctx) {
     ctx.waitUntil(Promise.all([dispatchDuePosts(controller.scheduledTime, env), dispatchCalendarX(controller.scheduledTime, env), deliverPendingLeadEmails(env), deliverPendingFreePickEmails(env), dispatchSocialEmails(env, socialEmailHelpers())]));
+    ctx.waitUntil(runWarRoomJobs(env, controller.scheduledTime).catch(error => console.error('War Room jobs unavailable:', error.message)));
     ctx.waitUntil(runWarRoomBriefing(env, controller.scheduledTime).catch(error => console.error('War Room briefing unavailable:', error.message)));
     ctx.waitUntil(refreshDueCollege(env, new Date(controller.scheduledTime))
       .then(receipt => {
@@ -351,7 +353,10 @@ async function warRoomSnapshot(request, env) {
     ORDER BY occurred_at DESC LIMIT 30`);
   const briefings = await read(`SELECT day, status, summary, started_at AS startedAt, finished_at AS finishedAt
     FROM war_room_briefings ORDER BY day DESC LIMIT 7`);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings }, 200,
+  const jobs = await read(`SELECT id, workflow, department, operating_day AS operatingDay, status, summary,
+    created_at AS createdAt, started_at AS startedAt, finished_at AS finishedAt
+    FROM war_room_jobs ORDER BY created_at DESC LIMIT 30`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs }, 200,
     { 'cache-control': 'no-store' });
 }
 
