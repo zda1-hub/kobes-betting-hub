@@ -5,6 +5,18 @@ export const WORKFLOWS = Object.freeze({
     ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')"],
     ['upcoming calendar', "SELECT COUNT(*) AS count FROM calendar_posts WHERE scheduled_at >= ? AND (x_state = 'approved' OR ig_state = 'approved')", true],
   ] },
+  production_review: { department: 'Production', sources: [
+    ['held X calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE x_state='held'"],
+    ['held Instagram calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE ig_state='held'"],
+  ] },
+  distribution_review: { department: 'Daily Distribution', sources: [
+    ['unpublished Reel deliveries', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published'"],
+    ['Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE last_error IS NOT NULL"],
+  ] },
+  community_review: { department: 'Discord Community', sources: [
+    ['Discord truck posts recorded', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted'"],
+    ['Discord truck posts skipped', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='skipped'"],
+  ] },
   cmo_review: { department: 'Executive AI Management', sources: [
     ['CMO reports in the last 24 hours', "SELECT COUNT(*) AS count FROM war_room_agent_reports WHERE agent='cmo' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
   ] },
@@ -18,7 +30,8 @@ export async function runWarRoomJobs(env, scheduledTime) {
   if (local.getUTCHours() < 7) return { status: 'not_due' };
   const day = local.toISOString().slice(0, 10), at = now.toISOString();
   const stale = new Date(now.getTime() - 15 * 60000).toISOString();
-  for (const [workflow, spec] of Object.entries(WORKFLOWS)) {
+  for (const workflow of ['publisher_review', 'cmo_review']) {
+    const spec = WORKFLOWS[workflow];
     const id = `${workflow}:${day}`;
     await env.DB.prepare(`INSERT OR IGNORE INTO war_room_jobs
       (id,workflow,department,operating_day,status,created_at) VALUES (?,?,?,?,'queued',?)`)

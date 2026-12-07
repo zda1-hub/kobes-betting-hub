@@ -29,3 +29,21 @@ test('queue capacity is enforced without saving arbitrary request text',async()=
  assert.doesNotMatch(JSON.stringify(DB.db.prepare('SELECT * FROM war_room_requests').all()),/private draft/);
  DB.db.close();
 });
+test('production, Reel, and Discord reviews report only their actual source records',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
+   CREATE TABLE posted_log(platform TEXT,status TEXT);
+   INSERT INTO calendar_posts VALUES ('2026-12-07T18:00:00.000Z','held','held');
+   INSERT INTO instagram_reel_deliveries VALUES ('pending','provider error');
+   INSERT INTO posted_log VALUES ('discord','posted'),('discord','skipped'),('x','posted');`);
+ const types=['production_review','distribution_review','community_review'];
+ for (let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`10000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const rows=DB.db.prepare('SELECT workflow,status,summary FROM war_room_requests ORDER BY workflow').all();
+ assert.equal(rows.length,3); assert.ok(rows.every(row=>row.status==='completed'));
+ assert.match(rows.find(row=>row.workflow==='production_review').summary,/held X calendar items: 1/);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/);
+ assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
+ assert.doesNotMatch(JSON.stringify(rows),/provider error/);
+ DB.db.close();
+});
