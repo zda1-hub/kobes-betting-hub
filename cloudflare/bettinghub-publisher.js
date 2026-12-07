@@ -5,6 +5,7 @@ import { createOptionalBdlProvider } from './trends-bdl-optional.js';
 import { roadToTruck } from './road-to-truck.js';
 import { handle as nameWall } from './name-wall.js';
 import resultMetadata from '../result-metadata.js';
+import { runWarRoomBriefing } from './war-room-briefing.js';
 const CALLBACK_PATH = "/auth/x/callback";
 const START_PATH = "/auth/x/start";
 const TOKEN_ENDPOINT = "https://api.x.com/2/oauth2/token";
@@ -143,6 +144,7 @@ export default {
 
   scheduled(controller, env, ctx) {
     ctx.waitUntil(Promise.all([dispatchDuePosts(controller.scheduledTime, env), dispatchCalendarX(controller.scheduledTime, env), deliverPendingLeadEmails(env), deliverPendingFreePickEmails(env), dispatchSocialEmails(env, socialEmailHelpers())]));
+    ctx.waitUntil(runWarRoomBriefing(env, controller.scheduledTime).catch(error => console.error('War Room briefing unavailable:', error.message)));
     ctx.waitUntil(refreshDueCollege(env, new Date(controller.scheduledTime))
       .then(receipt => {
         if (!['key_missing', 'not_due'].includes(receipt.status) &&
@@ -347,7 +349,9 @@ async function warRoomSnapshot(request, env) {
   const agents = await read(`SELECT agent, status, area, summary, occurred_at AS occurredAt
     FROM war_room_agent_reports WHERE agent = 'cmo' AND occurred_at >= datetime('now', '-2 days')
     ORDER BY occurred_at DESC LIMIT 30`);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents }, 200,
+  const briefings = await read(`SELECT day, status, summary, started_at AS startedAt, finished_at AS finishedAt
+    FROM war_room_briefings ORDER BY day DESC LIMIT 7`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings }, 200,
     { 'cache-control': 'no-store' });
 }
 

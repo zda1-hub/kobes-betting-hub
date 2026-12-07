@@ -1016,7 +1016,7 @@ function renderActivity(data) {
   function add(source, label, name, timeKey, statusKey) {
     if (source?.status !== 'available') return;
     for (const row of source.rows || []) {
-      const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt;
+      const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt || row.startedAt;
       if (!dateValue(when)) continue;
       events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when });
     }
@@ -1025,6 +1025,7 @@ function renderActivity(data) {
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
+  add(activity?.briefings, 'BRIEFING', (row) => row.summary || 'Briefing run started', 'finishedAt', 'status');
   add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
   events.sort((a, b) => dateValue(b.when) - dateValue(a.when));
   query('[data-activity-count]').textContent = events.length ? events.length + ' recent receipts' : 'No receipts';
