@@ -23,16 +23,13 @@ function renderAt(now, search = '') {
   return { defaults, retained, promos, message };
 }
 
-test('the $19.99 first month is visible only during the 30-day Arizona offer window', () => {
-  for (const [at, expected] of [
-    ['2026-09-22T06:59:59Z', false], ['2026-09-22T07:00:00Z', true],
-    ['2026-10-23T06:59:59Z', true], ['2026-10-23T07:00:00Z', false],
-  ]) {
+test('the retired $19.99 offer stays hidden, including during its historical window', () => {
+  for (const at of ['2026-09-22T06:59:59Z', '2026-09-22T07:00:00Z', '2026-10-23T06:59:59Z', '2026-10-23T07:00:00Z']) {
     const view = renderAt(Date.parse(at));
-    assert.ok(view.defaults.every(element => element.hidden === expected));
+    assert.ok(view.defaults.every(element => !element.hidden));
     assert.equal(view.retained.hidden, false);
-    assert.ok(view.promos.every(element => element.hidden !== expected));
-    if (expected) assert.match(view.message.textContent, /\$19\.99 today.*\$10 today for the first 7 days.*\$32\.99 per month/);
+    assert.ok(view.promos.every(element => element.hidden));
+    assert.equal(view.message.textContent, '');
   }
 });
 

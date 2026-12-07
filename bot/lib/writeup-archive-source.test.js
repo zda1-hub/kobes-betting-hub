@@ -9,7 +9,7 @@ test('deleted Discord writeup can recover matching archived evidence through the
   const teaser_source = await archivedWriteupSource('/safe/queue', row, { readFile: async path => { assert.equal(path, '/safe/queue/2026-09-26/20260926-082.json'); return JSON.stringify(packet); } });
   assert.match(teaser_source, /8 targets/);
   const preview = publicPreviews([{ ...row, teaser_source }], row.operating_date)[0];
-  assert.match(preview.breakdown, /8 targets/);
+  assert.match(preview.breakdown, /targets:\s*8/);
   assert.doesNotMatch(JSON.stringify(preview), /Parker|Washington/);
 });
 

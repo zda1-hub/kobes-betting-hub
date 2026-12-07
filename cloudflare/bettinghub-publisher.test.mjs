@@ -915,3 +915,19 @@ test('pending retired promotion follow-up is skipped without emailing', async ()
   assert.equal(sends,0);
  } finally {globalThis.fetch=original;env.DB.close();}
 });
+
+test('owner request endpoint uses a separate secret and rejects unsupported workflows', async () => {
+  const DB = memoryD1();
+  await DB.prepare(`CREATE TABLE war_room_requests (id TEXT PRIMARY KEY, workflow TEXT, department TEXT, status TEXT,
+    created_at TEXT, started_at TEXT, finished_at TEXT, lease_token TEXT, summary TEXT)`).run();
+  const env = { DB, DASHBOARD_STATS_SECRET:'read-only', KBH_AGENT_REPORT_SECRET:'cmo-only', WAR_ROOM_TASK_SECRET:'tasks-only' };
+  const url = 'https://publisher.test/api/admin/war-room/request';
+  const id = '12f99039-1b75-4fb4-a421-0152d512db02';
+  const send = (key, input) => worker.fetch(new Request(url,{method:'POST',headers:{authorization:`Bearer ${key}`},body:JSON.stringify(input)}),env);
+  assert.equal((await send('read-only',{requestId:id,workflow:'cmo_review'})).status,401);
+  assert.equal((await send('cmo-only',{requestId:id,workflow:'cmo_review'})).status,401);
+  assert.equal((await send('tasks-only',{requestId:id,workflow:'post_to_x'})).status,400);
+  assert.equal((await send('tasks-only',{requestId:id,workflow:'cmo_review'})).status,202);
+  assert.equal((await send('tasks-only',{requestId:id,workflow:'cmo_review'})).status,200);
+  DB.close();
+});

@@ -800,7 +800,7 @@ const proposedRoles = {
 function renderDepartments() {
   query('[data-department-grid]').innerHTML = departments.map(([name, purpose, workers]) =>
     '<article class="department"><span class="department-icon" aria-hidden="true"></span><h3>' + escapeHtml(name) +
-    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Planned · no live worker receipt') + '</small>' +
+    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
     '<details><summary>See proposed roles</summary>' + (proposedRoles[name] || []).map((team) =>
       '<div class="department-team"><strong>' + escapeHtml(team.name) + '</strong>' + (team.roles.length ? '<ul>' + team.roles.map((role) =>
         '<li>' + escapeHtml(role) + '</li>').join('') + '</ul>' : '') + '</div>').join('') + '</details></article>'
@@ -1016,21 +1016,24 @@ function renderActivity(data) {
   function add(source, label, name, timeKey, statusKey) {
     if (source?.status !== 'available') return;
     for (const row of source.rows || []) {
-      const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt;
+      const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt || row.startedAt;
       if (!dateValue(when)) continue;
-      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when });
+      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : null });
     }
   }
   add(activity?.xPosts, 'X POST', (row) => 'X item ' + String(row.id || '').slice(0, 30), 'publishedAt', 'status');
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
+  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued'), 'finishedAt', 'status');
+  add(activity?.jobs, 'JOB', (row) => row.department + ': ' + (row.summary || 'Workflow started'), 'finishedAt', 'status');
+  add(activity?.briefings, 'BRIEFING', (row) => row.summary || 'Briefing run started', 'finishedAt', 'status');
   add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
   events.sort((a, b) => dateValue(b.when) - dateValue(a.when));
   query('[data-activity-count]').textContent = events.length ? events.length + ' recent receipts' : 'No receipts';
   query('[data-activity]').innerHTML = events.length ? events.slice(0, 18).map((event) =>
     '<div class="activity-item"><span class="kind">' + escapeHtml(event.label) + '</span><div><strong>' +
-    escapeHtml(event.name) + '</strong><small>' + escapeHtml(event.state.replaceAll('_', ' ')) + '</small></div><time>' +
+    escapeHtml(event.name) + '</strong><small>' + escapeHtml(event.state.replaceAll('_', ' ')) + (event.eventId ? ' · eventId: ' + escapeHtml(event.eventId) : '') + '</small></div><time>' +
     escapeHtml(azTime(event.when)) + '</time></div>').join('') :
     '<p class="empty">No publisher receipts are available yet. The room will show them as they arrive.</p>';
 }
@@ -1109,6 +1112,28 @@ async function load() {
     }
   } finally { loading = false; }
 }
+
+const pendingTaskIds = {};
+document.querySelectorAll('[data-task]').forEach((button) => button.addEventListener('click', async () => {
+  const workflow = button.dataset.task;
+  if (!token) { showSignIn(); return; }
+  const status = query('[data-task-status]');
+  const requestId = pendingTaskIds[workflow] || (pendingTaskIds[workflow] = crypto.randomUUID());
+  button.disabled = true; status.textContent = 'Requesting review…';
+  try {
+    const response = await fetch(config.workerOrigin + '/admin/war-room/request', {
+      method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+      body:JSON.stringify({workflow,requestId})
+    });
+    if (response.status === 401) { token = ''; localStorage.removeItem('kbh.admin.session'); sessionStorage.removeItem('kbh.admin.session'); showSignIn('Session expired'); throw new Error('Sign in again to request a review.'); }
+    if (!response.ok) throw new Error('Could not queue the review. Try again.');
+    const result = await response.json();
+    delete pendingTaskIds[workflow];
+    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. Results appear after the next scheduled check.';
+    await load();
+  } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }
+  finally { button.disabled = false; }
+}));
 
 query('[data-refresh]').addEventListener('click', () => {
   if (!token) location.assign(config.workerOrigin + '/admin/login');
