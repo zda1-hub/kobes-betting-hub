@@ -204,3 +204,5 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 @media(max-width:720px){.floor-world{padding-top:126px}.floor-viewport[data-show-all="true"] .floor-world{min-height:0;height:auto!important}.floor-viewport[data-show-all="true"] .floor-world .stations{margin-top:0}}
 @media(max-width:720px){.room-wall-sign{left:7%;font-size:17px;max-width:55%}.room-wall-sign span{font-size:7px;letter-spacing:.11em;white-space:normal;overflow-wrap:anywhere}}
 @media(max-width:360px){.floor-world .stations{grid-template-columns:1fr}.floor-world .station{min-height:220px}}
+
+.task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.task-actions button{max-width:100%;min-width:0}.task-actions button:disabled{opacity:.6;cursor:wait}

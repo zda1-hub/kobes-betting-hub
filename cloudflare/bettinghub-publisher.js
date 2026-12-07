@@ -7,6 +7,7 @@ import { handle as nameWall } from './name-wall.js';
 import resultMetadata from '../result-metadata.js';
 import { runWarRoomBriefing } from './war-room-briefing.js';
 import { runWarRoomJobs } from './war-room-jobs.js';
+import { enqueueWarRoomRequest, runWarRoomRequests } from './war-room-requests.js';
 const CALLBACK_PATH = "/auth/x/callback";
 const START_PATH = "/auth/x/start";
 const TOKEN_ENDPOINT = "https://api.x.com/2/oauth2/token";
@@ -145,6 +146,7 @@ export default {
 
   scheduled(controller, env, ctx) {
     ctx.waitUntil(Promise.all([dispatchDuePosts(controller.scheduledTime, env), dispatchCalendarX(controller.scheduledTime, env), deliverPendingLeadEmails(env), deliverPendingFreePickEmails(env), dispatchSocialEmails(env, socialEmailHelpers())]));
+    ctx.waitUntil(runWarRoomRequests(env, controller.scheduledTime).catch(error => console.error('War Room requests unavailable:', error.message)));
     ctx.waitUntil(runWarRoomJobs(env, controller.scheduledTime).catch(error => console.error('War Room jobs unavailable:', error.message)));
     ctx.waitUntil(runWarRoomBriefing(env, controller.scheduledTime).catch(error => console.error('War Room briefing unavailable:', error.message)));
     ctx.waitUntil(refreshDueCollege(env, new Date(controller.scheduledTime))
@@ -169,6 +171,7 @@ async function handleRequest(request, env, ctx) {
   if (url.pathname === "/api/email/subscribe" && request.method === "POST") return subscribeEmail(request, env, ctx);
   if (url.pathname === "/api/admin/email-stats" && request.method === "GET") return emailStats(request, env);
   if (url.pathname === "/api/admin/war-room" && request.method === "GET") return warRoomSnapshot(request, env);
+  if (url.pathname === "/api/admin/war-room/request" && request.method === "POST") return submitWarRoomRequest(request, env);
   if (url.pathname === "/api/ops/war-room/agent-report" && request.method === "POST") return receiveWarRoomAgentReport(request, env);
   if (url.pathname.startsWith('/api/admin/road-to-truck/')) {
     if (!await hasBearer(request, env.ROAD_TO_TRUCK_SECRET)) return json({ error: 'Unauthorized' }, 401);
@@ -356,8 +359,32 @@ async function warRoomSnapshot(request, env) {
   const jobs = await read(`SELECT id, workflow, department, operating_day AS operatingDay, status, summary,
     created_at AS createdAt, started_at AS startedAt, finished_at AS finishedAt
     FROM war_room_jobs ORDER BY created_at DESC LIMIT 30`);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs }, 200,
+  const requests = await read(`SELECT id, workflow, department, status, summary, created_at AS createdAt,
+    started_at AS startedAt, finished_at AS finishedAt FROM war_room_requests ORDER BY created_at DESC LIMIT 30`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs, requests }, 200,
     { 'cache-control': 'no-store' });
+}
+
+async function submitWarRoomRequest(request, env) {
+  if (!await hasBearer(request, env.WAR_ROOM_TASK_SECRET)) return json({ error: 'Unauthorized' }, 401);
+  if (!env.DB) return json({ error: 'Operations data unavailable' }, 503);
+  let input;
+  try {
+    if (Number(request.headers.get('content-length') || 0) > 1024) return json({ error: 'Request too large' }, 413);
+    const reader = request.body?.getReader();
+    if (!reader) return json({ error: 'Invalid request' }, 400);
+    const chunks = []; let size = 0;
+    for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength;
+      if (size > 1024) { await reader.cancel(); return json({ error: 'Request too large' }, 413); } chunks.push(value); }
+    const data = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
+    input = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
+  } catch { return json({ error: 'Invalid request' }, 400); }
+  try {
+    const result = await enqueueWarRoomRequest(env.DB,input);
+    const code = ({invalid:400,conflict:409,full:429,queued:202,duplicate:200})[result.status];
+    return json(result,code,{'cache-control':'no-store'});
+  } catch { return json({ error: 'Request store unavailable' }, 503); }
 }
 
 async function receiveWarRoomAgentReport(request, env) {

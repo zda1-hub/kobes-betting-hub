@@ -1025,6 +1025,7 @@ function renderActivity(data) {
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
+  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued'), 'finishedAt', 'status');
   add(activity?.jobs, 'JOB', (row) => row.department + ': ' + (row.summary || 'Workflow started'), 'finishedAt', 'status');
   add(activity?.briefings, 'BRIEFING', (row) => row.summary || 'Briefing run started', 'finishedAt', 'status');
   add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
@@ -1111,6 +1112,27 @@ async function load() {
     }
   } finally { loading = false; }
 }
+
+const pendingTaskIds = {};
+document.querySelectorAll('[data-task]').forEach((button) => button.addEventListener('click', async () => {
+  const workflow = button.dataset.task;
+  if (!token) { showSignIn(); return; }
+  const status = query('[data-task-status]');
+  const requestId = pendingTaskIds[workflow] || (pendingTaskIds[workflow] = crypto.randomUUID());
+  button.disabled = true; status.textContent = 'Requesting review…';
+  try {
+    const response = await fetch(config.workerOrigin + '/admin/war-room/request', {
+      method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+      body:JSON.stringify({workflow,requestId})
+    });
+    if (response.status === 401) { token = ''; localStorage.removeItem('kbh.admin.session'); sessionStorage.removeItem('kbh.admin.session'); showSignIn('Session expired'); throw new Error('Sign in again to request a review.'); }
+    if (!response.ok) throw new Error('Could not queue the review. Try again.');
+    delete pendingTaskIds[workflow];
+    status.textContent = 'Review queued. Results appear after the next scheduled check.';
+    await load();
+  } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }
+  finally { button.disabled = false; }
+}));
 
 query('[data-refresh]').addEventListener('click', () => {
   if (!token) location.assign(config.workerOrigin + '/admin/login');

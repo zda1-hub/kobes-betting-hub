@@ -3229,6 +3229,25 @@ async function adminWarRoom(request, env, origin) {
     freePick: pick, activity }, 200, origin);
 }
 
+async function adminWarRoomRequest(request, env, origin) {
+  if (!await readAdminSession(request, env)) return json({ error: 'Admin sign-in required.' }, 401, origin);
+  if (!env.PUBLISHER_SERVICE || !env.WAR_ROOM_TASK_SECRET) return json({ error: 'Task service unavailable.' }, 503, origin);
+  let input;
+  try { input = JSON.parse(await readTextWithLimit(request, 1024)); }
+  catch { return json({ error: 'Invalid request.' }, 400, origin); }
+  if (!input || !['publisher_review','cmo_review'].includes(input.workflow) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId || ''))
+    return json({ error: 'Invalid request.' }, 400, origin);
+  try {
+    const response = await env.PUBLISHER_SERVICE.fetch(new Request('https://bettinghub-publisher.kobedirwin.workers.dev/api/admin/war-room/request', {
+      method:'POST', headers:{Authorization:`Bearer ${env.WAR_ROOM_TASK_SECRET}`,'Content-Type':'application/json'},
+      body:JSON.stringify({workflow:input.workflow,requestId:input.requestId}), signal:AbortSignal.timeout(8000)
+    }));
+    const data = await response.json();
+    return json(data,response.status,origin);
+  } catch { return json({ error: 'Task service unavailable.' }, 503, origin); }
+}
+
 async function adminCommunityReferralReview(request, env, origin) {
   const admin = await readAdminSession(request, env);
   if (!admin) return json({ error: 'Admin sign-in required.' }, 401, origin);
@@ -4256,6 +4275,7 @@ export default {
     if (request.method === 'POST' && url.pathname === '/cancel/feedback') return saveCancellationFeedback(request, env, origin);
     if (request.method === 'GET' && url.pathname === '/admin/analytics') return adminAnalytics(request, env, origin);
     if (request.method === 'GET' && url.pathname === '/admin/war-room') return adminWarRoom(request, env, origin);
+    if (request.method === 'POST' && url.pathname === '/admin/war-room/request') return adminWarRoomRequest(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/admin/discord-setup-alert') return adminDiscordSetupAlert(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/admin/retry-vip') return adminRetryVip(request, env, origin);
     if (request.method === 'POST' && url.pathname === '/analytics/event') return collectAnalytics(request, env, origin);
@@ -4372,6 +4392,7 @@ export const __test = {
   activeReferralAccessForDiscord,
   communityReferralAccessForDiscord,
   adminCommunityReferralReview,
+  adminWarRoomRequest,
   readReferralAuthSession,
   referralOwnerForCode,
 };

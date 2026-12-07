@@ -1,5 +1,5 @@
 // Bounded operations checks only. This worker cannot post, message, or alter access.
-const WORKFLOWS = Object.freeze({
+export const WORKFLOWS = Object.freeze({
   publisher_review: { department: 'Social Media', sources: [
     ['queued X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('approved','pending','queued')"],
     ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')"],
@@ -28,22 +28,28 @@ export async function runWarRoomJobs(env, scheduledTime) {
       WHERE id=? AND (status='queued' OR (status='running' AND started_at < ?))`)
       .bind(at, token, id, stale).run();
     if (!claimed.meta?.changes) continue;
-    const results = [], missing = [];
-    for (const [name, sql, mode] of spec.sources) {
-      try {
-        let query = env.DB.prepare(sql);
-        if (mode === true) query = query.bind(at);
-        if (mode === 'window') query = query.bind(new Date(now.getTime() - 86400000).toISOString(), at);
-        const row = await query.first();
-        if (!Number.isSafeInteger(Number(row?.count)) || Number(row.count) < 0) throw new Error('invalid count');
-        results.push(`${name}: ${Number(row.count)}`);
-      } catch { missing.push(name); }
-    }
-    if (missing.length) results.push(`Unavailable: ${missing.join(', ')}`);
-    const status = missing.length ? 'blocked' : 'completed';
+    const { status, summary } = await evaluateWarRoomWorkflow(env.DB, workflow, now);
     await env.DB.prepare(`UPDATE war_room_jobs SET status=?,summary=?,finished_at=?
       WHERE id=? AND status='running' AND lease_token=?`)
-      .bind(status, results.join('; '), new Date().toISOString(), id, token).run();
+      .bind(status, summary, new Date().toISOString(), id, token).run();
   }
   return { status: 'processed', day };
+}
+
+export async function evaluateWarRoomWorkflow(db, workflow, now) {
+  const spec = WORKFLOWS[workflow];
+  if (!spec) throw new Error('Unsupported workflow');
+  const at = now.toISOString(), results = [], missing = [];
+  for (const [name, sql, mode] of spec.sources) {
+    try {
+      let query = db.prepare(sql);
+      if (mode === true) query = query.bind(at);
+      if (mode === 'window') query = query.bind(new Date(now.getTime() - 86400000).toISOString(), at);
+      const row = await query.first();
+      if (!Number.isSafeInteger(Number(row?.count)) || Number(row.count) < 0) throw new Error('invalid count');
+      results.push(`${name}: ${Number(row.count)}`);
+    } catch { missing.push(name); }
+  }
+  if (missing.length) results.push(`Unavailable: ${missing.join(', ')}`);
+  return { status: missing.length ? 'blocked' : 'completed', summary: results.join('; ') };
 }
