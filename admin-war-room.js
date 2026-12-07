@@ -1052,6 +1052,8 @@ function renderScheduled(data) {
 
 function render(data) {
   query('[data-observed]').textContent = azTime(data.observedAt);
+  query('[data-refresh-note]').textContent = 'Refreshes automatically while this page is open.';
+  query('[data-refresh]').textContent = 'Refresh';
   query('[data-login-panel]').hidden = true;
   query('[data-room]').hidden = false;
   query('[data-lower]').hidden = false;
@@ -1069,8 +1071,20 @@ function render(data) {
 }
 
 let loading = false;
+function showSignIn(message = 'Sign in required') {
+  query('[data-room]').hidden = true;
+  query('[data-lower]').hidden = true;
+  query('[data-departments]').hidden = true;
+  query('[data-login-panel]').hidden = false;
+  query('[data-observed]').textContent = message;
+  query('[data-refresh-note]').textContent = 'Sign in to load live data.';
+  query('[data-refresh]').textContent = 'Sign in';
+  query('[data-connection]').dataset.state = 'error';
+  query('[data-connection]').textContent = 'Sign in';
+}
 async function load() {
-  if (!token || loading) return;
+  if (!token) { showSignIn(); return; }
+  if (loading) return;
   loading = true;
   try {
     const response = await fetch(config.workerOrigin + '/admin/war-room', {
@@ -1079,9 +1093,8 @@ async function load() {
     if (response.status === 401) {
       token = '';
       localStorage.removeItem('kbh.admin.session');
-      query('[data-room]').hidden = true;
-      query('[data-lower]').hidden = true;
-      query('[data-login-panel]').hidden = false;
+      sessionStorage.removeItem('kbh.admin.session');
+      showSignIn('Session expired');
       throw new Error('Your admin session expired. Sign in again.');
     }
     if (!response.ok) throw new Error('The war room could not load. Try Refresh.');
@@ -1089,12 +1102,18 @@ async function load() {
   } catch (error) {
     query('[data-status]').textContent = error.message;
     const connection = query('[data-connection]');
-    connection.dataset.state = 'error';
-    connection.textContent = 'Offline';
+    if (token) {
+      connection.dataset.state = 'error';
+      connection.textContent = 'Offline';
+      query('[data-observed]').textContent = 'Could not refresh';
+    }
   } finally { loading = false; }
 }
 
-query('[data-refresh]').addEventListener('click', load);
-if (!token) query('[data-login-panel]').hidden = false;
+query('[data-refresh]').addEventListener('click', () => {
+  if (!token) location.assign(config.workerOrigin + '/admin/login');
+  else void load();
+});
+if (!token) showSignIn();
 else void load();
 setInterval(() => { if (!document.hidden) void load(); }, 60_000);
