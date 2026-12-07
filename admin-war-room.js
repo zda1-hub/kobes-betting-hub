@@ -878,6 +878,8 @@ function stations(data) {
         reel ? 'Latest Reel delivery: ' + (reel.state || 'state unavailable') + '.' : 'No Reel delivery receipt is available.',
       reel?.publishedAt || reel?.attemptedAt ? azTime(reel.publishedAt || reel.attemptedAt) : null, workState(pick?.instagramReelStatus || reel?.state, reel?.attemptedAt || reel?.publishedAt)),
   ];
+  // Decorative hub from the visual reference. It is not an agent or work status.
+  cells.splice(4, 0, `<div class="room-brain" aria-hidden="true"><div class="brain-halo"></div><div class="brain-art"><svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M90 116C78 128 59 118 59 105C42 107 32 93 37 80C20 72 24 51 40 46C38 30 54 20 68 25C73 11 87 13 90 23C93 13 107 11 112 25C126 20 142 30 140 46C156 51 160 72 143 80C148 93 138 107 121 105C121 118 102 128 90 116Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M90 24V115M68 27C66 39 77 42 83 43M43 47C55 43 62 49 63 59M38 80C50 75 62 80 66 89M61 104C65 94 77 91 84 96M112 27C114 39 103 42 97 43M137 47C125 43 118 49 117 59M142 80C130 75 118 80 114 89M119 104C115 94 103 91 96 96" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div class="brain-pedestal"><span>KBH HUB</span></div></div>`);
   query('[data-stations]').innerHTML = cells.join('');
   const activeCount = query('[data-stations]').querySelectorAll('[data-work-motion="working"], [data-work-motion="recent"]').length;
   query('[data-room]').dataset.liveActivity = activeCount ? 'true' : 'false';

@@ -208,3 +208,15 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.task-actions button{max-width:100%;min-width:0}.task-actions button:disabled{opacity:.6;cursor:wait}
 
 [data-task-status]{overflow-wrap:anywhere}
+
+/* The central light sculpture is scenery, not a worker or a status signal. */
+.floor-world .stations{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1040px;gap:26px 28px}
+.floor-world{height:1120px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1120px}
+.room-brain{position:relative;min-height:285px;display:grid;place-items:center;pointer-events:none}
+.brain-halo{position:absolute;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,#ff37d36b 0%,#9c1daf3b 42%,transparent 72%);filter:blur(12px)}
+.brain-art{position:absolute;top:12px;width:180px;height:150px;color:#ff81f3;filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 18px #ff2bdb)}
+.brain-art svg{display:block;width:100%;height:100%}
+.brain-pedestal{position:absolute;left:13%;right:13%;bottom:29px;height:58px;display:grid;place-items:center;transform:skewY(-8deg);border:2px solid #fa62eb;border-radius:12px;background:linear-gradient(145deg,#70216d,#24113b);box-shadow:0 12px 0 #16091f,0 18px 0 #8e2c9a,0 0 30px #fa3bd699;color:#fff;font-size:11px;font-weight:900;letter-spacing:.2em}
+@media(max-width:980px){.floor-world .stations{grid-template-columns:repeat(2,minmax(0,1fr))}.floor-world{height:1550px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1550px}.room-brain{min-height:220px}.brain-art{width:135px;height:112px}.brain-halo{width:145px;height:145px}.brain-pedestal{bottom:20px;height:45px}}
+@media(max-width:720px){.floor-world{height:1550px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important;min-height:0}.room-brain{min-height:180px}.brain-art{top:0;width:125px;height:105px}.brain-pedestal{bottom:14px;height:40px}}
+@media(max-width:360px){.floor-world .stations{grid-template-columns:1fr}.floor-world{height:2300px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important}.room-brain{min-height:165px}}
