@@ -940,7 +940,8 @@ function selectWorker(key, moveCamera = true) {
   query('[data-inspector-state]').dataset.state = node.dataset.state;
   query('[data-inspector-detail]').textContent = node.querySelector('p').textContent;
   query('[data-inspector-time]').textContent = node.querySelector('time').textContent;
-  query('[data-camera-label]').textContent = (camera.playing ? 'Touring: ' : 'Viewing: ') + node.querySelector('.worker-name').textContent;
+  query('[data-camera-label]').textContent = !moveCamera && query('[data-floor-viewport]').dataset.showAll === 'true'
+    ? 'Full floor' : (camera.playing ? 'Touring: ' : 'Viewing: ') + node.querySelector('.worker-name').textContent;
   if (moveCamera) cameraFocus(key);
 }
 
