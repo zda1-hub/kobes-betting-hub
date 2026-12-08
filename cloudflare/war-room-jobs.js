@@ -1,21 +1,50 @@
+import { reviewCompetitors } from './war-room-competitors.js';
+import { reviewIndustry } from './war-room-industry.js';
+
 // Bounded operations checks only. This worker cannot post, message, or alter access.
 export const WORKFLOWS = Object.freeze({
+  executive_review: { department: 'Executive AI Management', sources: [] },
+  competitor_review: { department: 'Competitor Intelligence', sources: [] },
+  business_review: { department: 'Business Development', sources: [] },
   publisher_review: { department: 'Social Media', sources: [
     ['queued X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('approved','pending','queued')"],
-    ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')"],
+    ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')", null, true],
     ['upcoming calendar', "SELECT COUNT(*) AS count FROM calendar_posts WHERE scheduled_at >= ? AND (x_state = 'approved' OR ig_state = 'approved')", true],
   ] },
   production_review: { department: 'Production', sources: [
-    ['held X calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE x_state='held'"],
-    ['held Instagram calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE ig_state='held'"],
+    ['held X calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE x_state='held'", null, true],
+    ['held Instagram calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE ig_state='held'", null, true],
   ] },
   distribution_review: { department: 'Daily Distribution', sources: [
     ['unpublished Reel deliveries', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published'"],
-    ['Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE last_error IS NOT NULL"],
+    ['unpublished Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published' AND last_error IS NOT NULL", null, true],
   ] },
   community_review: { department: 'Discord Community', sources: [
     ['Discord truck posts recorded', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted'"],
     ['Discord truck posts skipped', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='skipped'"],
+  ] },
+  technology_review: { department: 'Technology', sources: [
+    ['X API calls in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE occurred_at >= ? AND occurred_at <= ?", 'window'],
+    ['X API HTTP or network errors in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE outcome IN ('HTTP_ERROR','NETWORK_ERROR') AND occurred_at >= ? AND occurred_at <= ?", 'window', true],
+  ] },
+  sports_review: { department: 'Sports Intelligence', sources: [
+    ['college data refresh attempts in the last 24 hours', "SELECT COUNT(*) AS count FROM trends_college_refresh_attempt WHERE attempted_at >= ? AND attempted_at <= ?", 'window'],
+  ] },
+  integrity_review: { department: 'Compliance & Risk', sources: [
+    ['referral abuse flags in the last 24 hours', "SELECT COUNT(*) AS count FROM wall_abuse_flags WHERE created_at >= ? AND created_at <= ?", 'window', true],
+  ] },
+  acquisition_review: { department: 'Advertising', note: 'Recorded source labels are not proof of paid advertising; ad spend and paid conversions are not connected.', sources: [
+    ['Free Pick form-view events labeled X in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND source IN ('x','kobe_x') AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+    ['Free Pick form-view events labeled Google in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND source='google' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+  ] },
+  leads_review: { department: 'Sales & Membership', sources: [
+    ['recorded Free Pick form view events (not unique people)', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+    ['recorded successful Free Pick form submissions (not paid memberships)', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='submit_success' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+  ] },
+  experience_review: { department: 'Customer Experience', sources: [
+    ['Free Pick emails awaiting delivery', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending')"],
+    ['Free Pick emails accepted in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_receipts WHERE accepted_at >= ? AND accepted_at <= ?", 'window'],
+    ['Free Pick emails awaiting delivery for over 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending') AND created_at < ?", 'beforeWindow', true],
   ] },
   cmo_review: { department: 'Executive AI Management', sources: [
     ['CMO reports in the last 24 hours', "SELECT COUNT(*) AS count FROM war_room_agent_reports WHERE agent='cmo' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
@@ -49,20 +78,26 @@ export async function runWarRoomJobs(env, scheduledTime) {
   return { status: 'processed', day };
 }
 
-export async function evaluateWarRoomWorkflow(db, workflow, now) {
+export async function evaluateWarRoomWorkflow(db, workflow, now, fetcher = fetch, parentId = null) {
+  if (workflow === 'competitor_review') return reviewCompetitors(fetcher);
+  if (workflow === 'business_review') return reviewIndustry(db, now, parentId);
   const spec = WORKFLOWS[workflow];
   if (!spec) throw new Error('Unsupported workflow');
-  const at = now.toISOString(), results = [], missing = [];
-  for (const [name, sql, mode] of spec.sources) {
+  const at = now.toISOString(), results = [], missing = [], alerts = [];
+  for (const [name, sql, mode, alertWhenPositive] of spec.sources) {
     try {
       let query = db.prepare(sql);
       if (mode === true) query = query.bind(at);
       if (mode === 'window') query = query.bind(new Date(now.getTime() - 86400000).toISOString(), at);
+      if (mode === 'beforeWindow') query = query.bind(new Date(now.getTime() - 86400000).toISOString());
       const row = await query.first();
       if (!Number.isSafeInteger(Number(row?.count)) || Number(row.count) < 0) throw new Error('invalid count');
       results.push(`${name}: ${Number(row.count)}`);
+      if (alertWhenPositive && Number(row.count) > 0) alerts.push(name);
     } catch { missing.push(name); }
   }
   if (missing.length) results.push(`Owner attention: source unavailable (${missing.join(', ')})`);
-  return { status: missing.length ? 'blocked' : 'completed', summary: results.join('; ') };
+  if (alerts.length) results.push(`Owner attention: ${alerts.join(', ')}`);
+  if (spec.note) results.push(spec.note);
+  return { status: missing.length || alerts.length ? 'blocked' : 'completed', summary: results.join('; ') };
 }

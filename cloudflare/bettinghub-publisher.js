@@ -171,7 +171,7 @@ async function handleRequest(request, env, ctx) {
   if (url.pathname === "/api/email/subscribe" && request.method === "POST") return subscribeEmail(request, env, ctx);
   if (url.pathname === "/api/admin/email-stats" && request.method === "GET") return emailStats(request, env);
   if (url.pathname === "/api/admin/war-room" && request.method === "GET") return warRoomSnapshot(request, env);
-  if (url.pathname === "/api/admin/war-room/request" && request.method === "POST") return submitWarRoomRequest(request, env);
+  if (url.pathname === "/api/admin/war-room/request" && request.method === "POST") return submitWarRoomRequest(request, env, ctx);
   if (url.pathname === "/api/ops/war-room/agent-report" && request.method === "POST") return receiveWarRoomAgentReport(request, env);
   if (url.pathname.startsWith('/api/admin/road-to-truck/')) {
     if (!await hasBearer(request, env.ROAD_TO_TRUCK_SECRET)) return json({ error: 'Unauthorized' }, 401);
@@ -361,11 +361,13 @@ async function warRoomSnapshot(request, env) {
     FROM war_room_jobs ORDER BY created_at DESC LIMIT 30`);
   const requests = await read(`SELECT id, workflow, department, status, summary, created_at AS createdAt,
     started_at AS startedAt, finished_at AS finishedAt FROM war_room_requests ORDER BY created_at DESC LIMIT 30`);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs, requests }, 200,
+  const delegations = await read(`SELECT parent_id AS parentId, workflow, department, status, summary,
+    started_at AS startedAt, finished_at AS finishedAt FROM war_room_delegations ORDER BY started_at DESC LIMIT 90`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs, requests, delegations }, 200,
     { 'cache-control': 'no-store' });
 }
 
-async function submitWarRoomRequest(request, env) {
+async function submitWarRoomRequest(request, env, ctx) {
   if (!await hasBearer(request, env.WAR_ROOM_TASK_SECRET)) return json({ error: 'Unauthorized' }, 401);
   if (!env.DB) return json({ error: 'Operations data unavailable' }, 503);
   let input;
@@ -382,6 +384,10 @@ async function submitWarRoomRequest(request, env) {
   } catch { return json({ error: 'Invalid request' }, 400); }
   try {
     const result = await enqueueWarRoomRequest(env.DB,input);
+    if (result.status === 'queued' && ctx?.waitUntil) {
+      ctx.waitUntil(runWarRoomRequests(env,Date.now(),String(input.requestId).toLowerCase())
+        .catch(() => console.error('War Room request execution deferred')));
+    }
     const code = ({invalid:400,conflict:409,full:429,queued:202,duplicate:200})[result.status];
     return json(result,code,{'cache-control':'no-store'});
   } catch { return json({ error: 'Request store unavailable' }, 503); }

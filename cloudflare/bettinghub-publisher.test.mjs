@@ -931,3 +931,18 @@ test('owner request endpoint uses a separate secret and rejects unsupported work
   assert.equal((await send('tasks-only',{requestId:id,workflow:'cmo_review'})).status,200);
   DB.close();
 });
+
+test('authorized owner request starts only its own read-only job in the background', async () => {
+  const DB = memoryD1();
+  await DB.prepare(`CREATE TABLE war_room_requests (id TEXT PRIMARY KEY, workflow TEXT, department TEXT, status TEXT,
+    created_at TEXT, started_at TEXT, finished_at TEXT, lease_token TEXT, summary TEXT)`).run();
+  await DB.prepare('CREATE TABLE war_room_agent_reports(agent TEXT,occurred_at TEXT)').run();
+  const env = {DB, WAR_ROOM_TASK_SECRET:'tasks-only'};
+  const id='10000000-0000-4000-8000-000000000000';
+  const tasks=[]; const ctx={waitUntil(p){tasks.push(p)}};
+  const req=new Request('https://publisher.test/api/admin/war-room/request',{method:'POST',headers:{authorization:'Bearer tasks-only'},body:JSON.stringify({requestId:id,workflow:'cmo_review'})});
+  const response=await worker.fetch(req,env,ctx);
+  assert.equal(response.status,202); assert.equal(tasks.length,1); await Promise.all(tasks);
+  assert.equal((await DB.prepare('SELECT status FROM war_room_requests WHERE id=?').bind(id).first()).status,'completed');
+  DB.close();
+});

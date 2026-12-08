@@ -24,7 +24,8 @@ test('queue creates two fixed read-only jobs, executes once, and excludes privat
   await Promise.all([runWarRoomJobs({DB},time), runWarRoomJobs({DB},time)]);
   await runWarRoomJobs({DB}, time + 300000);
   const rows = DB.db.prepare('SELECT * FROM war_room_jobs ORDER BY workflow').all();
-  assert.equal(rows.length,2); assert.ok(rows.every(row => row.status === 'completed'));
+  assert.equal(rows.length,2); assert.equal(rows[0].status,'completed'); assert.equal(rows[1].status,'blocked');
+  assert.match(rows[1].summary,/Owner attention: held or failed X/);
   assert.match(rows[0].summary,/CMO reports in the last 24 hours: 1/);
   assert.match(rows[1].summary,/held or failed X: 1/);
   assert.doesNotMatch(JSON.stringify(rows),/draft secret|private draft|private report/);
@@ -42,7 +43,7 @@ test('expired running job is reclaimed while a fresh claim is preserved', async 
   DB.db.exec(`INSERT INTO war_room_jobs VALUES ('publisher_review:2026-12-07','publisher_review','Social Media','2026-12-07','running','2026-12-07T13:00:00.000Z','2026-12-07T13:30:00.000Z',NULL,'old',NULL);
     INSERT INTO war_room_jobs VALUES ('cmo_review:2026-12-07','cmo_review','Executive AI Management','2026-12-07','running','2026-12-07T13:00:00.000Z','2026-12-07T13:59:00.000Z',NULL,'fresh',NULL);`);
   await runWarRoomJobs({DB}, Date.parse('2026-12-07T14:00:00Z'));
-  assert.equal(DB.db.prepare("SELECT status FROM war_room_jobs WHERE workflow='publisher_review'").get().status,'completed');
+  assert.equal(DB.db.prepare("SELECT status FROM war_room_jobs WHERE workflow='publisher_review'").get().status,'blocked');
   assert.equal(DB.db.prepare("SELECT lease_token FROM war_room_jobs WHERE workflow='cmo_review'").get().lease_token,'fresh');
   DB.db.close();
 });

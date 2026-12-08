@@ -1,6 +1,7 @@
 const config = window.__KBH_MEMBERSHIP_CONFIG__;
 const query = (selector) => document.querySelector(selector);
 const fragment = new URLSearchParams(location.hash.slice(1));
+let displayedRequestId = '';
 let token = fragment.get('session') || localStorage.getItem('kbh.admin.session') || sessionStorage.getItem('kbh.admin.session') || '';
 if (fragment.get('session')) history.replaceState(null, '', location.pathname);
 if (token) localStorage.setItem('kbh.admin.session', token);
@@ -797,10 +798,17 @@ const proposedRoles = {
   ]
 };
 
-function renderDepartments() {
+function renderDepartments(data) {
+  const requestRows = data.activity?.requests?.status === 'available' ? data.activity.requests.rows || [] : [];
+  const jobRows = [
+    ...(data.activity?.jobs?.status === 'available' ? data.activity.jobs.rows || [] : []),
+    ...(data.activity?.delegations?.status === 'available' ? data.activity.delegations.rows || [] : []),
+  ];
+  const reviews = [...requestRows, ...jobRows].filter(row => ['completed', 'blocked'].includes(row.status))
+    .sort((a, b) => (dateValue(b.finishedAt)?.getTime() || 0) - (dateValue(a.finishedAt)?.getTime() || 0));
   query('[data-department-grid]').innerHTML = departments.map(([name, purpose, workers]) =>
     '<article class="department"><span class="department-icon" aria-hidden="true"></span><h3>' + escapeHtml(name) +
-    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
+    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (reviews.find(row => row.department === name) ? 'Read-only review: ' + escapeHtml(reviews.find(row => row.department === name).status) : workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
     '<details><summary>See proposed roles</summary>' + (proposedRoles[name] || []).map((team) =>
       '<div class="department-team"><strong>' + escapeHtml(team.name) + '</strong>' + (team.roles.length ? '<ul>' + team.roles.map((role) =>
         '<li>' + escapeHtml(role) + '</li>').join('') + '</ul>' : '') + '</div>').join('') + '</details></article>'
@@ -856,6 +864,20 @@ function stations(data) {
   const reelStatus = stalePendingReel ? ['unknown', 'No current-day pick'] :
     pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
+  const requestRows = [
+    ...(activity?.requests?.status === 'available' ? activity.requests.rows || [] : []),
+    ...(activity?.delegations?.status === 'available' ? (activity.delegations.rows || []).map(row => ({...row, id: row.parentId + '/' + row.workflow})) : []),
+  ].sort((a, b) => (dateValue(b.startedAt || b.createdAt)?.getTime() || 0) - (dateValue(a.startedAt || a.createdAt)?.getTime() || 0));
+  const reviewStation = (key, name, title, workflow) => {
+    const receipt = requestRows.find(row => row.workflow === workflow);
+    const state = receipt?.status === 'completed' ? ['ok', 'Completed'] : receipt?.status === 'blocked' ? ['error', 'Blocked'] :
+      receipt?.status === 'running' ? ['warn', 'Working'] : receipt?.status === 'queued' ? ['warn', 'Scheduled'] : activity?.requests?.status === 'available' || activity?.delegations?.status === 'available' ? ['unknown', 'No review yet'] : ['unknown', 'Unavailable'];
+    const when = receipt?.finishedAt || receipt?.startedAt || receipt?.createdAt;
+    const detail = receipt ? (receipt.summary || 'Review requested; awaiting the next queue check.') + ' Event ID: ' + receipt.id :
+      activity?.requests?.status === 'available' ? 'No owner-requested review receipt yet.' : 'Review receipts are unavailable.';
+    return station(key, name, title, 'READ-ONLY REVIEW', state, detail, when ? azTime(when) : null,
+      receipt?.status === 'running' && recent(receipt.startedAt, 15) ? 'working' : workState(receipt?.status, when));
+  };
   const cells = [
     agentStation('cmo', 'CMO', cmo),
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
@@ -877,7 +899,17 @@ function stations(data) {
       pick?.instagramConnectionStatus === 'expired' ? 'Instagram connection expired. Reconnect the account before publishing.' :
         reel ? 'Latest Reel delivery: ' + (reel.state || 'state unavailable') + '.' : 'No Reel delivery receipt is available.',
       reel?.publishedAt || reel?.attemptedAt ? azTime(reel.publishedAt || reel.attemptedAt) : null, workState(pick?.instagramReelStatus || reel?.state, reel?.attemptedAt || reel?.publishedAt)),
+    reviewStation('tech', 'Tech', 'X API health', 'technology_review'),
+    reviewStation('sports', 'Sports', 'College refresh', 'sports_review'),
+    reviewStation('care', 'Care', 'Email delivery', 'experience_review'),
+    reviewStation('risk', 'Risk', 'Referral flags', 'integrity_review'),
+    reviewStation('leads', 'Leads', 'Free Pick forms', 'leads_review'),
+    reviewStation('radar', 'Radar', 'Public peer pages', 'competitor_review'),
+    reviewStation('growth', 'Growth', 'Peer positioning', 'business_review'),
+    reviewStation('acquisition', 'Acquisition', 'Source events', 'acquisition_review'),
   ];
+  // Decorative hub from the visual reference. It is not an agent or work status.
+  cells.splice(4, 0, `<div class="room-brain" aria-hidden="true"><div class="brain-halo"></div><div class="brain-art"><svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M90 116C78 128 59 118 59 105C42 107 32 93 37 80C20 72 24 51 40 46C38 30 54 20 68 25C73 11 87 13 90 23C93 13 107 11 112 25C126 20 142 30 140 46C156 51 160 72 143 80C148 93 138 107 121 105C121 118 102 128 90 116Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M90 24V115M68 27C66 39 77 42 83 43M43 47C55 43 62 49 63 59M38 80C50 75 62 80 66 89M61 104C65 94 77 91 84 96M112 27C114 39 103 42 97 43M137 47C125 43 118 49 117 59M142 80C130 75 118 80 114 89M119 104C115 94 103 91 96 96" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div class="brain-pedestal"><span>KBH HUB</span></div></div>`);
   query('[data-stations]').innerHTML = cells.join('');
   const activeCount = query('[data-stations]').querySelectorAll('[data-work-motion="working"], [data-work-motion="recent"]').length;
   query('[data-room]').dataset.liveActivity = activeCount ? 'true' : 'false';
@@ -891,7 +923,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram'];
+const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk', 'leads', 'radar', 'growth', 'acquisition'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -912,12 +944,13 @@ function cameraFocus(key) {
   if (!stationNode) return;
   const grid = query('[data-stations]');
   viewport.dataset.showAll = 'false';
-  camera.zoom = mobileFloor.matches ? 1 : 1.22;
+  camera.zoom = mobileFloor.matches ? 0.72 : 1.22;
   const x = grid.offsetLeft + stationNode.offsetLeft + stationNode.offsetWidth / 2;
   const y = grid.offsetTop + stationNode.offsetTop + stationNode.offsetHeight / 2;
-  camera.panX = mobileFloor.matches ? 0 : Math.round(viewport.clientWidth / 2 - x * camera.zoom);
+  const targetX = Math.round(viewport.clientWidth / 2 - x * camera.zoom);
   const targetY = Math.round(viewport.clientHeight / 2 - y * camera.zoom);
-  camera.panY = mobileFloor.matches ? Math.max(viewport.clientHeight - world.scrollHeight, Math.min(0, targetY)) : targetY;
+  camera.panX = mobileFloor.matches ? Math.max(Math.min(0, viewport.clientWidth - world.offsetWidth * camera.zoom), Math.min(0, targetX)) : targetX;
+  camera.panY = mobileFloor.matches ? Math.max(Math.min(0, viewport.clientHeight - world.offsetHeight * camera.zoom), Math.min(0, targetY)) : targetY;
   world.classList.add('camera-moving');
   applyCamera();
 }
@@ -934,7 +967,8 @@ function selectWorker(key, moveCamera = true) {
   query('[data-inspector-state]').dataset.state = node.dataset.state;
   query('[data-inspector-detail]').textContent = node.querySelector('p').textContent;
   query('[data-inspector-time]').textContent = node.querySelector('time').textContent;
-  query('[data-camera-label]').textContent = (camera.playing ? 'Touring: ' : 'Viewing: ') + node.querySelector('.worker-name').textContent;
+  query('[data-camera-label]').textContent = !moveCamera && query('[data-floor-viewport]').dataset.showAll === 'true'
+    ? 'Full floor' : (camera.playing ? 'Touring: ' : 'Viewing: ') + node.querySelector('.worker-name').textContent;
   if (moveCamera) cameraFocus(key);
 }
 
@@ -962,7 +996,14 @@ function startTour() {
 
 function showAll() {
   stopTour();
-  query('[data-floor-viewport]').dataset.showAll = 'true';
+  const viewport = query('[data-floor-viewport]');
+  viewport.dataset.showAll = 'true';
+  if (mobileFloor.matches) {
+    const world = query('[data-floor-world]');
+    const scale = viewport.clientWidth / world.offsetWidth;
+    viewport.style.setProperty('--overview-scale', String(scale));
+    viewport.style.setProperty('--overview-height', Math.ceil(world.offsetHeight * scale) + 'px');
+  }
   camera.panX = 0; camera.panY = 0; camera.zoom = 1;
   query('[data-floor-world]').classList.add('camera-moving');
   applyCamera();
@@ -1007,7 +1048,7 @@ viewport.addEventListener('pointermove', (event) => {
 });
 viewport.addEventListener('pointerup', () => { dragStart = null; setTimeout(() => { camera.dragging = false; }, 0); });
 viewport.addEventListener('pointercancel', () => { dragStart = null; camera.dragging = false; });
-window.addEventListener('resize', () => { if (reducedMotion.matches) showAll(); else if (selectedWorker && query('[data-floor-viewport]').dataset.showAll !== 'true') cameraFocus(selectedWorker); });
+window.addEventListener('resize', () => { if (reducedMotion.matches || query('[data-floor-viewport]').dataset.showAll === 'true') showAll(); else if (selectedWorker) cameraFocus(selectedWorker); });
 reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) showAll(); });
 
 function renderActivity(data) {
@@ -1018,14 +1059,17 @@ function renderActivity(data) {
     for (const row of source.rows || []) {
       const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt || row.startedAt;
       if (!dateValue(when)) continue;
-      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : null });
+      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : label === 'DELEGATED CHECK' ? row.parentId + '/' + row.workflow : null });
     }
   }
   add(activity?.xPosts, 'X POST', (row) => 'X item ' + String(row.id || '').slice(0, 30), 'publishedAt', 'status');
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
-  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued'), 'finishedAt', 'status');
+  add(activity?.delegations, 'DELEGATED CHECK', (row) => row.department + ': ' + (row.summary || 'Review in progress'), 'finishedAt', 'status');
+  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued') +
+    (row.workflow === 'executive_review' && dateValue(row.finishedAt) && dateValue(row.finishedAt) < new Date('2026-12-08T23:33:34Z')
+      ? ' Earlier runs did not escalate held content or delivery errors; check the department receipts.' : ''), 'finishedAt', 'status');
   add(activity?.jobs, 'JOB', (row) => row.department + ': ' + (row.summary || 'Workflow started'), 'finishedAt', 'status');
   add(activity?.briefings, 'BRIEFING', (row) => row.summary || 'Briefing run started', 'finishedAt', 'status');
   add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
@@ -1053,6 +1097,27 @@ function renderScheduled(data) {
       '<p class="empty">No approved upcoming calendar receipts.</p>';
 }
 
+function renderOwnerAttention(data) {
+  const target = query('[data-owner-attention]');
+  const requests = data.activity?.requests;
+  const children = data.activity?.delegations;
+  if (requests?.status !== 'available') { target.innerHTML = '<p>Executive review receipts are unavailable.</p>'; return; }
+  const run = (requests.rows || []).filter(row => row.workflow === 'executive_review')
+    .sort((a,b) => (dateValue(b.createdAt)?.getTime() || 0) - (dateValue(a.createdAt)?.getTime() || 0))[0];
+  if (!run) { target.innerHTML = '<p>No executive review has run yet.</p>'; return; }
+  if (['queued','running'].includes(run.status)) { target.innerHTML = '<p>The latest executive review is in progress. Refresh for its results.</p>'; return; }
+  if (children?.status !== 'available') { target.innerHTML = '<p>Department findings are unavailable.</p>'; return; }
+  const findings = (children.rows || []).filter(row => row.parentId === run.id && row.status === 'blocked');
+  if (run.status === 'blocked' && !findings.length) { target.innerHTML = '<p>This run is blocked, but its department findings are unavailable.</p>'; return; }
+  if (!findings.length) {
+    const legacy = dateValue(run.finishedAt) && dateValue(run.finishedAt) < new Date('2026-12-08T23:33:34Z');
+    target.innerHTML = legacy ? '<p>This older review did not escalate held content or delivery errors. Run a fresh review.</p>' : '<p>No owner-attention findings in the latest executive review.</p>';
+    return;
+  }
+  target.innerHTML = '<p>' + findings.length + ' check' + (findings.length === 1 ? '' : 's') + ' need attention in the latest executive review.</p>' +
+    findings.map(row => '<div class="attention-item"><strong>' + escapeHtml(row.department) + '</strong><p>' + escapeHtml(row.summary || 'Review blocked; see its receipt.') + '</p></div>').join('');
+}
+
 function render(data) {
   query('[data-observed]').textContent = azTime(data.observedAt);
   query('[data-refresh-note]').textContent = 'Refreshes automatically while this page is open.';
@@ -1067,8 +1132,14 @@ function render(data) {
     else showAll();
   }
   renderActivity(data);
+  const shownRequest = displayedRequestId && data.activity?.requests?.status === 'available'
+    ? (data.activity.requests.rows || []).find(row => row.id === displayedRequestId) : null;
+  if (shownRequest && ['completed', 'blocked'].includes(shownRequest.status)) {
+    query('[data-task-status]').textContent = 'Review ' + shownRequest.status + '. eventId: ' + displayedRequestId + '. See receipts for results.';
+  }
   renderScheduled(data);
-  renderDepartments();
+  renderOwnerAttention(data);
+  renderDepartments(data);
   query('[data-status]').textContent = data.status === 'available' ? 'Live publisher snapshot loaded.' :
     'Publisher records are unavailable. The room will retry automatically.';
 }
@@ -1129,7 +1200,8 @@ document.querySelectorAll('[data-task]').forEach((button) => button.addEventList
     if (!response.ok) throw new Error('Could not queue the review. Try again.');
     const result = await response.json();
     delete pendingTaskIds[workflow];
-    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. Results appear after the next scheduled check.';
+    displayedRequestId = requestId;
+    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. The review is starting; refresh to see its result.';
     await load();
   } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }
   finally { button.disabled = false; }
