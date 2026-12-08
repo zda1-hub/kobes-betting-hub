@@ -50,7 +50,9 @@ test('production, Reel, and Discord reviews report only their actual source reco
  assert.equal(rows.find(row=>row.workflow==='distribution_review').status,'blocked');
  assert.equal(rows.find(row=>row.workflow==='community_review').status,'completed');
  assert.match(rows.find(row=>row.workflow==='production_review').summary,/held X calendar items: 1/);
+ assert.match(rows.find(row=>row.workflow==='production_review').summary,/historical records; held items are not approval to publish/);
  assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/i);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/older Reels are not automatically eligible for backfill/);
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/provider error/);
  DB.db.close();

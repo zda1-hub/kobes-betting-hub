@@ -11,11 +11,11 @@ export const WORKFLOWS = Object.freeze({
     ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')", null, true],
     ['upcoming calendar', "SELECT COUNT(*) AS count FROM calendar_posts WHERE scheduled_at >= ? AND (x_state = 'approved' OR ig_state = 'approved')", true],
   ] },
-  production_review: { department: 'Production', sources: [
+  production_review: { department: 'Production', note: 'Counts include historical records; held items are not approval to publish.', sources: [
     ['held X calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE x_state='held'", null, true],
     ['held Instagram calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE ig_state='held'", null, true],
   ] },
-  distribution_review: { department: 'Daily Distribution', sources: [
+  distribution_review: { department: 'Daily Distribution', note: 'Counts include historical records; older Reels are not automatically eligible for backfill.', sources: [
     ['unpublished Reel deliveries', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published'"],
     ['unpublished Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published' AND last_error IS NOT NULL", null, true],
   ] },
