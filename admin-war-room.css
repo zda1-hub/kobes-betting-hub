@@ -220,3 +220,26 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 @media(max-width:980px){.floor-world .stations{grid-template-columns:repeat(2,minmax(0,1fr))}.floor-world{height:1550px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1550px}.room-brain{min-height:220px}.brain-art{width:135px;height:112px}.brain-halo{width:145px;height:145px}.brain-pedestal{bottom:20px;height:45px}}
 @media(max-width:720px){.floor-world{height:1550px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important;min-height:0}.room-brain{min-height:180px}.brain-art{top:0;width:125px;height:105px}.brain-pedestal{bottom:14px;height:40px}}
 @media(max-width:360px){.floor-world .stations{grid-template-columns:1fr}.floor-world{height:2300px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important}.room-brain{min-height:165px}}
+
+/* Reference scene: a layered diamond floor with stations around the central hub. */
+@media(min-width:981px){
+  .floor-world .stations{grid-template-areas:"source cmo script" "render hub review" "x . instagram";column-gap:28px;row-gap:24px}
+  .floor-world .station[data-worker="source"]{grid-area:source;top:52px}
+  .floor-world .station[data-worker="cmo"]{grid-area:cmo}
+  .floor-world .station[data-worker="script"]{grid-area:script;top:52px}
+  .floor-world .station[data-worker="render"]{grid-area:render;top:26px}
+  .floor-world .room-brain{grid-area:hub}
+  .floor-world .station[data-worker="review"]{grid-area:review;top:26px}
+  .floor-world .station[data-worker="x"]{grid-area:x;top:-5px}
+  .floor-world .station[data-worker="instagram"]{grid-area:instagram;top:-5px}
+  .floor-world .isometric-floor{top:58%;width:94%;height:900px;transform:translate(-50%,-50%);clip-path:polygon(50% 0,100% 48%,50% 100%,0 48%);border:0;background:repeating-linear-gradient(28deg,transparent 0 78px,#ea44df20 79px 81px),repeating-linear-gradient(-28deg,transparent 0 78px,#b850fa20 79px 81px),radial-gradient(ellipse,#401052aa,#100a22 72%)}
+  .room-side-wall{opacity:.5}.room-back-wall{opacity:.9}
+}
+.floor-world .station .worker-bot,.floor-world .station .worker-console span,.floor-world .station .worker-orb{animation:none}
+.floor-world .station[data-work-motion="working"] .worker-bot{animation:bot-working 2.8s ease-in-out infinite}
+.floor-world .station[data-work-motion="working"] .worker-console span{animation:console-breathe 2.6s ease-in-out infinite}
+.floor-world .station[data-work-motion="recent"] .worker-orb{animation:orb-drift 1.8s ease-in-out infinite}
+.brain-art{animation:brain-float 5s ease-in-out infinite}
+.brain-pedestal:before{content:"";position:absolute;inset:7px;border:1px solid #ff9ef077;border-radius:8px}
+@keyframes brain-float{0%,100%{translate:0 0}50%{translate:0 -7px}}
+@media(prefers-reduced-motion:reduce){.brain-art,.floor-world .station[data-work-motion="working"] .worker-bot,.floor-world .station[data-work-motion="working"] .worker-console span,.floor-world .station[data-work-motion="recent"] .worker-orb{animation:none}}

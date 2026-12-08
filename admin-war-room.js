@@ -797,10 +797,14 @@ const proposedRoles = {
   ]
 };
 
-function renderDepartments() {
+function renderDepartments(data) {
+  const requestRows = data.activity?.requests?.status === 'available' ? data.activity.requests.rows || [] : [];
+  const jobRows = data.activity?.jobs?.status === 'available' ? data.activity.jobs.rows || [] : [];
+  const reviews = [...requestRows, ...jobRows].filter(row => ['completed', 'blocked'].includes(row.status))
+    .sort((a, b) => (dateValue(b.finishedAt)?.getTime() || 0) - (dateValue(a.finishedAt)?.getTime() || 0));
   query('[data-department-grid]').innerHTML = departments.map(([name, purpose, workers]) =>
     '<article class="department"><span class="department-icon" aria-hidden="true"></span><h3>' + escapeHtml(name) +
-    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
+    '</h3><p>' + escapeHtml(purpose) + '</p><small>' + (reviews.find(row => row.department === name) ? 'Read-only review: ' + escapeHtml(reviews.find(row => row.department === name).status) : workers.length ? 'Floor stations: ' + escapeHtml(workers.join(', ')) : 'Not active yet · no live worker receipt') + '</small>' +
     '<details><summary>See proposed roles</summary>' + (proposedRoles[name] || []).map((team) =>
       '<div class="department-team"><strong>' + escapeHtml(team.name) + '</strong>' + (team.roles.length ? '<ul>' + team.roles.map((role) =>
         '<li>' + escapeHtml(role) + '</li>').join('') + '</ul>' : '') + '</div>').join('') + '</details></article>'
@@ -1070,7 +1074,7 @@ function render(data) {
   }
   renderActivity(data);
   renderScheduled(data);
-  renderDepartments();
+  renderDepartments(data);
   query('[data-status]').textContent = data.status === 'available' ? 'Live publisher snapshot loaded.' :
     'Publisher records are unavailable. The room will retry automatically.';
 }

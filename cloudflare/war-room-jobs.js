@@ -17,6 +17,16 @@ export const WORKFLOWS = Object.freeze({
     ['Discord truck posts recorded', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted'"],
     ['Discord truck posts skipped', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='skipped'"],
   ] },
+  technology_review: { department: 'Technology', sources: [
+    ['X API calls in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE occurred_at >= ? AND occurred_at <= ?", 'window'],
+    ['X API HTTP or network errors in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE outcome IN ('HTTP_ERROR','NETWORK_ERROR') AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+  ] },
+  sports_review: { department: 'Sports Intelligence', sources: [
+    ['college data refresh attempts in the last 24 hours', "SELECT COUNT(*) AS count FROM trends_college_refresh_attempt WHERE attempted_at >= ? AND attempted_at <= ?", 'window'],
+  ] },
+  integrity_review: { department: 'Compliance & Risk', sources: [
+    ['referral abuse flags in the last 24 hours', "SELECT COUNT(*) AS count FROM wall_abuse_flags WHERE created_at >= ? AND created_at <= ?", 'window'],
+  ] },
   cmo_review: { department: 'Executive AI Management', sources: [
     ['CMO reports in the last 24 hours', "SELECT COUNT(*) AS count FROM war_room_agent_reports WHERE agent='cmo' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
   ] },

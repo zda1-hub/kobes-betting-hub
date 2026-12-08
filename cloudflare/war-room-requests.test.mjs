@@ -7,6 +7,7 @@ import { enqueueWarRoomRequest, runWarRoomRequests } from './war-room-requests.j
 async function setup() {
  const db=new DatabaseSync(':memory:');
  db.exec(await readFile(new URL('./migrations/008_war_room_requests.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/009_war_room_more_reviews.sql',import.meta.url),'utf8'));
  db.exec(`CREATE TABLE calendar_posts(scheduled_at TEXT,x_state TEXT,ig_state TEXT); CREATE TABLE approved_posts(status TEXT); CREATE TABLE war_room_agent_reports(agent TEXT,occurred_at TEXT);`);
  const wrap=(sql,args=[])=>({ bind(...a){return wrap(sql,a)}, async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}, async first(){return db.prepare(sql).get(...args)||null}, async all(){return {results:db.prepare(sql).all(...args)}} });
  return {db,prepare:sql=>wrap(sql)};
@@ -46,4 +47,31 @@ test('production, Reel, and Discord reviews report only their actual source reco
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/provider error/);
  DB.db.close();
+});
+test('new department checks use aggregate observed data without exposing sensitive records',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT,endpoint_class TEXT);
+   CREATE TABLE trends_college_refresh_attempt(attempted_at TEXT);
+   CREATE TABLE wall_abuse_flags(created_at TEXT,customer_id TEXT);
+   INSERT INTO x_api_call_audit VALUES ('2026-12-07T18:00:00.000Z','HTTP_ERROR','private endpoint');
+   INSERT INTO trends_college_refresh_attempt VALUES ('2026-12-07T18:00:00.000Z');
+   INSERT INTO wall_abuse_flags VALUES ('2026-12-07T18:00:00.000Z','private customer');`);
+ const types=['technology_review','sports_review','integrity_review'];
+ for(let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`20000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const rows=DB.db.prepare('SELECT workflow,status,summary FROM war_room_requests').all();
+ assert.equal(rows.length,3); assert.ok(rows.every(r=>r.status==='completed'));
+ assert.match(rows.find(r=>r.workflow==='technology_review').summary,/errors in the last 24 hours: 1/);
+ assert.match(rows.find(r=>r.workflow==='sports_review').summary,/refresh attempts in the last 24 hours: 1/);
+ assert.match(rows.find(r=>r.workflow==='integrity_review').summary,/flags in the last 24 hours: 1/);
+ assert.doesNotMatch(JSON.stringify(rows),/private endpoint|private customer/); DB.db.close();
+});
+test('allowlist migration preserves queued and completed requests and their leases',async()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(await readFile(new URL('./migrations/008_war_room_requests.sql',import.meta.url),'utf8'));
+ db.exec("INSERT INTO war_room_requests VALUES ('a','cmo_review','Executive AI Management','running','2026-12-06','2026-12-07',NULL,'lease',NULL)");
+ db.exec(await readFile(new URL('./migrations/009_war_room_more_reviews.sql',import.meta.url),'utf8'));
+ assert.deepEqual({...db.prepare('SELECT id,workflow,status,lease_token FROM war_room_requests').get()},{id:'a',workflow:'cmo_review',status:'running',lease_token:'lease'});
+ db.exec("INSERT INTO war_room_requests(id,workflow,department,status,created_at) VALUES ('b','sports_review','Sports Intelligence','queued','2026-12-07')");
+ assert.equal(db.prepare('SELECT COUNT(*) AS count FROM war_room_requests').get().count,2); db.close();
 });
