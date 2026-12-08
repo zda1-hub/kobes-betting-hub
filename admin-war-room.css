@@ -243,3 +243,7 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .brain-pedestal:before{content:"";position:absolute;inset:7px;border:1px solid #ff9ef077;border-radius:8px}
 @keyframes brain-float{0%,100%{translate:0 0}50%{translate:0 -7px}}
 @media(prefers-reduced-motion:reduce){.brain-art,.floor-world .station[data-work-motion="working"] .worker-bot,.floor-world .station[data-work-motion="working"] .worker-console span,.floor-world .station[data-work-motion="recent"] .worker-orb{animation:none}}
+/* Keep long receipt identifiers inside narrow activity cards. */
+.activity-item{min-width:0}.activity-item>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:620px){.activity-item{grid-template-columns:minmax(0,1fr) auto}}
+@media(min-width:981px){.floor-world .stations{row-gap:48px}.floor-world{height:1180px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1180px}}
