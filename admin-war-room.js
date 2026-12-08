@@ -860,6 +860,17 @@ function stations(data) {
   const reelStatus = stalePendingReel ? ['unknown', 'No current-day pick'] :
     pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
+  const requestRows = activity?.requests?.status === 'available' ? activity.requests.rows || [] : [];
+  const reviewStation = (key, name, title, workflow) => {
+    const receipt = requestRows.find(row => row.workflow === workflow);
+    const state = receipt?.status === 'completed' ? ['ok', 'Completed'] : receipt?.status === 'blocked' ? ['error', 'Blocked'] :
+      receipt?.status === 'running' ? ['warn', 'Working'] : receipt?.status === 'queued' ? ['warn', 'Scheduled'] : ['unknown', 'No review yet'];
+    const when = receipt?.finishedAt || receipt?.startedAt || receipt?.createdAt;
+    const detail = receipt ? (receipt.summary || 'Review requested; awaiting the next queue check.') + ' Event ID: ' + receipt.id :
+      activity?.requests?.status === 'available' ? 'No owner-requested review receipt yet.' : 'Review receipts are unavailable.';
+    return station(key, name, title, 'READ-ONLY REVIEW', state, detail, when ? azTime(when) : null,
+      receipt?.status === 'running' && recent(receipt.startedAt, 15) ? 'working' : workState(receipt?.status, when));
+  };
   const cells = [
     agentStation('cmo', 'CMO', cmo),
     station('source', 'Scout', 'Free Pick source', 'VERIFIED INPUT', pickStatus,
@@ -881,6 +892,10 @@ function stations(data) {
       pick?.instagramConnectionStatus === 'expired' ? 'Instagram connection expired. Reconnect the account before publishing.' :
         reel ? 'Latest Reel delivery: ' + (reel.state || 'state unavailable') + '.' : 'No Reel delivery receipt is available.',
       reel?.publishedAt || reel?.attemptedAt ? azTime(reel.publishedAt || reel.attemptedAt) : null, workState(pick?.instagramReelStatus || reel?.state, reel?.attemptedAt || reel?.publishedAt)),
+    reviewStation('tech', 'Tech', 'X API health', 'technology_review'),
+    reviewStation('sports', 'Sports', 'College refresh', 'sports_review'),
+    reviewStation('care', 'Care', 'Email delivery', 'experience_review'),
+    reviewStation('risk', 'Risk', 'Referral flags', 'integrity_review'),
   ];
   // Decorative hub from the visual reference. It is not an agent or work status.
   cells.splice(4, 0, `<div class="room-brain" aria-hidden="true"><div class="brain-halo"></div><div class="brain-art"><svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M90 116C78 128 59 118 59 105C42 107 32 93 37 80C20 72 24 51 40 46C38 30 54 20 68 25C73 11 87 13 90 23C93 13 107 11 112 25C126 20 142 30 140 46C156 51 160 72 143 80C148 93 138 107 121 105C121 118 102 128 90 116Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M90 24V115M68 27C66 39 77 42 83 43M43 47C55 43 62 49 63 59M38 80C50 75 62 80 66 89M61 104C65 94 77 91 84 96M112 27C114 39 103 42 97 43M137 47C125 43 118 49 117 59M142 80C130 75 118 80 114 89M119 104C115 94 103 91 96 96" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div class="brain-pedestal"><span>KBH HUB</span></div></div>`);
@@ -897,7 +912,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram'];
+const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
