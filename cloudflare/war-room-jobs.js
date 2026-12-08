@@ -30,6 +30,7 @@ export const WORKFLOWS = Object.freeze({
   experience_review: { department: 'Customer Experience', sources: [
     ['Free Pick emails awaiting delivery', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending')"],
     ['Free Pick emails accepted in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_receipts WHERE accepted_at >= ? AND accepted_at <= ?", 'window'],
+    ['Free Pick emails awaiting delivery for over 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending') AND created_at < ?", 'beforeWindow', true],
   ] },
   cmo_review: { department: 'Executive AI Management', sources: [
     ['CMO reports in the last 24 hours', "SELECT COUNT(*) AS count FROM war_room_agent_reports WHERE agent='cmo' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
@@ -66,17 +67,20 @@ export async function runWarRoomJobs(env, scheduledTime) {
 export async function evaluateWarRoomWorkflow(db, workflow, now) {
   const spec = WORKFLOWS[workflow];
   if (!spec) throw new Error('Unsupported workflow');
-  const at = now.toISOString(), results = [], missing = [];
-  for (const [name, sql, mode] of spec.sources) {
+  const at = now.toISOString(), results = [], missing = [], alerts = [];
+  for (const [name, sql, mode, alertWhenPositive] of spec.sources) {
     try {
       let query = db.prepare(sql);
       if (mode === true) query = query.bind(at);
       if (mode === 'window') query = query.bind(new Date(now.getTime() - 86400000).toISOString(), at);
+      if (mode === 'beforeWindow') query = query.bind(new Date(now.getTime() - 86400000).toISOString());
       const row = await query.first();
       if (!Number.isSafeInteger(Number(row?.count)) || Number(row.count) < 0) throw new Error('invalid count');
       results.push(`${name}: ${Number(row.count)}`);
+      if (alertWhenPositive && Number(row.count) > 0) alerts.push(name);
     } catch { missing.push(name); }
   }
   if (missing.length) results.push(`Owner attention: source unavailable (${missing.join(', ')})`);
-  return { status: missing.length ? 'blocked' : 'completed', summary: results.join('; ') };
+  if (alerts.length) results.push(`Owner attention: ${alerts.join(', ')}`);
+  return { status: missing.length || alerts.length ? 'blocked' : 'completed', summary: results.join('; ') };
 }

@@ -82,12 +82,23 @@ test('allowlist migration preserves queued and completed requests and their leas
 
 test('customer experience review reports delivery aggregates and never email addresses',async()=>{
  const DB=await setup();
- DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT,provider_message_id TEXT);
- INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com'),('sent','other@example.com');
+ DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT,provider_message_id TEXT);
+ INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-07T18:00:00.000Z'),('sent','other@example.com','2026-12-07T18:00:00.000Z');
  INSERT INTO free_pick_email_receipts VALUES ('2026-12-07T18:00:00.000Z','private-provider-id');`);
  assert.equal((await enqueueWarRoomRequest(DB,{requestId:'30000000-0000-4000-8000-000000000000',workflow:'experience_review'})).status,'queued');
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
  const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
  assert.equal(row.status,'completed'); assert.match(row.summary,/awaiting delivery: 1/); assert.match(row.summary,/accepted in the last 24 hours: 1/);
  assert.doesNotMatch(row.summary,/example.com|private-provider/); DB.db.close();
+});
+
+test('stale delivery backlog escalates without exposing an address',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
+ INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-05T18:00:00.000Z');`);
+ await enqueueWarRoomRequest(DB,{requestId:'40000000-0000-4000-8000-000000000000',workflow:'experience_review'});
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
+ assert.equal(row.status,'blocked'); assert.match(row.summary,/Owner attention: Free Pick emails awaiting delivery for over 24 hours/);
+ assert.doesNotMatch(row.summary,/example.com/); DB.db.close();
 });
