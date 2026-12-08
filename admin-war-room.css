@@ -355,3 +355,7 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
   .floor-world .isometric-floor{top:55%;width:94%;height:1700px;transform:translate(-50%,-50%);clip-path:polygon(50% 0,100% 48%,50% 100%,0 48%);border:0;background:repeating-linear-gradient(28deg,transparent 0 78px,#ea44df20 79px 81px),repeating-linear-gradient(-28deg,transparent 0 78px,#b850fa20 79px 81px),radial-gradient(ellipse,#401052aa,#100a22 72%)}
   .brain-art{width:170px;height:145px}.brain-halo{width:180px;height:180px}.brain-pedestal{bottom:25px;height:55px}
 }
+.attention-note{border:1px solid #d48763;background:#392033}
+.attention-note>strong{color:#ffd3ae}
+.attention-item{min-width:0;margin-top:10px;padding-top:10px;border-top:1px solid #986879}
+.attention-item strong{font-size:13px}.attention-item p{margin:4px 0 0;overflow-wrap:anywhere}

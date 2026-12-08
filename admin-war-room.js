@@ -1097,6 +1097,27 @@ function renderScheduled(data) {
       '<p class="empty">No approved upcoming calendar receipts.</p>';
 }
 
+function renderOwnerAttention(data) {
+  const target = query('[data-owner-attention]');
+  const requests = data.activity?.requests;
+  const children = data.activity?.delegations;
+  if (requests?.status !== 'available') { target.innerHTML = '<p>Executive review receipts are unavailable.</p>'; return; }
+  const run = (requests.rows || []).filter(row => row.workflow === 'executive_review')
+    .sort((a,b) => (dateValue(b.createdAt)?.getTime() || 0) - (dateValue(a.createdAt)?.getTime() || 0))[0];
+  if (!run) { target.innerHTML = '<p>No executive review has run yet.</p>'; return; }
+  if (['queued','running'].includes(run.status)) { target.innerHTML = '<p>The latest executive review is in progress. Refresh for its results.</p>'; return; }
+  if (children?.status !== 'available') { target.innerHTML = '<p>Department findings are unavailable.</p>'; return; }
+  const findings = (children.rows || []).filter(row => row.parentId === run.id && row.status === 'blocked');
+  if (run.status === 'blocked' && !findings.length) { target.innerHTML = '<p>This run is blocked, but its department findings are unavailable.</p>'; return; }
+  if (!findings.length) {
+    const legacy = dateValue(run.finishedAt) && dateValue(run.finishedAt) < new Date('2026-12-08T23:33:34Z');
+    target.innerHTML = legacy ? '<p>This older review did not escalate held content or delivery errors. Run a fresh review.</p>' : '<p>No owner-attention findings in the latest executive review.</p>';
+    return;
+  }
+  target.innerHTML = '<p>' + findings.length + ' check' + (findings.length === 1 ? '' : 's') + ' need attention in the latest executive review.</p>' +
+    findings.map(row => '<div class="attention-item"><strong>' + escapeHtml(row.department) + '</strong><p>' + escapeHtml(row.summary || 'Review blocked; see its receipt.') + '</p></div>').join('');
+}
+
 function render(data) {
   query('[data-observed]').textContent = azTime(data.observedAt);
   query('[data-refresh-note]').textContent = 'Refreshes automatically while this page is open.';
@@ -1117,6 +1138,7 @@ function render(data) {
     query('[data-task-status]').textContent = 'Review ' + shownRequest.status + '. eventId: ' + displayedRequestId + '. See receipts for results.';
   }
   renderScheduled(data);
+  renderOwnerAttention(data);
   renderDepartments(data);
   query('[data-status]').textContent = data.status === 'available' ? 'Live publisher snapshot loaded.' :
     'Publisher records are unavailable. The room will retry automatically.';
