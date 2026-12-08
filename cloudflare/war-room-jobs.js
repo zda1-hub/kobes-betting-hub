@@ -1,9 +1,11 @@
 import { reviewCompetitors } from './war-room-competitors.js';
+import { reviewIndustry } from './war-room-industry.js';
 
 // Bounded operations checks only. This worker cannot post, message, or alter access.
 export const WORKFLOWS = Object.freeze({
   executive_review: { department: 'Executive AI Management', sources: [] },
   competitor_review: { department: 'Competitor Intelligence', sources: [] },
+  business_review: { department: 'Business Development', sources: [] },
   publisher_review: { department: 'Social Media', sources: [
     ['queued X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('approved','pending','queued')"],
     ['held or failed X', "SELECT COUNT(*) AS count FROM approved_posts WHERE status IN ('held','failed')", null, true],
@@ -30,6 +32,10 @@ export const WORKFLOWS = Object.freeze({
   ] },
   integrity_review: { department: 'Compliance & Risk', sources: [
     ['referral abuse flags in the last 24 hours', "SELECT COUNT(*) AS count FROM wall_abuse_flags WHERE created_at >= ? AND created_at <= ?", 'window', true],
+  ] },
+  acquisition_review: { department: 'Advertising', note: 'Recorded source labels are not proof of paid advertising; ad spend and paid conversions are not connected.', sources: [
+    ['Free Pick form-view events labeled X in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND source IN ('x','kobe_x') AND occurred_at >= ? AND occurred_at <= ?", 'window'],
+    ['Free Pick form-view events labeled Google in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND source='google' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
   ] },
   leads_review: { department: 'Sales & Membership', sources: [
     ['recorded Free Pick form view events (not unique people)', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
@@ -72,8 +78,9 @@ export async function runWarRoomJobs(env, scheduledTime) {
   return { status: 'processed', day };
 }
 
-export async function evaluateWarRoomWorkflow(db, workflow, now, fetcher = fetch) {
+export async function evaluateWarRoomWorkflow(db, workflow, now, fetcher = fetch, parentId = null) {
   if (workflow === 'competitor_review') return reviewCompetitors(fetcher);
+  if (workflow === 'business_review') return reviewIndustry(db, now, parentId);
   const spec = WORKFLOWS[workflow];
   if (!spec) throw new Error('Unsupported workflow');
   const at = now.toISOString(), results = [], missing = [], alerts = [];
@@ -91,5 +98,6 @@ export async function evaluateWarRoomWorkflow(db, workflow, now, fetcher = fetch
   }
   if (missing.length) results.push(`Owner attention: source unavailable (${missing.join(', ')})`);
   if (alerts.length) results.push(`Owner attention: ${alerts.join(', ')}`);
+  if (spec.note) results.push(spec.note);
   return { status: missing.length || alerts.length ? 'blocked' : 'completed', summary: results.join('; ') };
 }

@@ -20,9 +20,9 @@ test('only an approved admin can enqueue a fixed task via the private service',a
 test('new department reviews use the same admin boundary and task-only service',async()=>{
  const received=[]; const env={DISCORD_OAUTH_STATE_SECRET:'auth-key',ADMIN_DISCORD_USER_IDS:'123456789012345678',WAR_ROOM_TASK_SECRET:'private-tasks',PUBLISHER_SERVICE:{async fetch(req){received.push(await req.json());return Response.json({status:'queued'},{status:202})}}};
  const auth=await token('auth-key','123456789012345678');
- for(const workflow of ['technology_review','sports_review','integrity_review','experience_review','executive_review','leads_review','competitor_review']){
+ for(const workflow of ['technology_review','sports_review','integrity_review','experience_review','executive_review','leads_review','competitor_review','business_review','acquisition_review']){
   const req=new Request('https://worker.test/admin/war-room/request',{method:'POST',headers:{Authorization:`Bearer ${auth}`},body:JSON.stringify({requestId:crypto.randomUUID(),workflow})});
   assert.equal((await api.adminWarRoomRequest(req,env,null)).status,202);
  }
- assert.deepEqual(received.map(row=>row.workflow),['technology_review','sports_review','integrity_review','experience_review','executive_review','leads_review','competitor_review']);
+ assert.deepEqual(received.map(row=>row.workflow),['technology_review','sports_review','integrity_review','experience_review','executive_review','leads_review','competitor_review','business_review','acquisition_review']);
 });

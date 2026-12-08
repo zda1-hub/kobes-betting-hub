@@ -905,6 +905,8 @@ function stations(data) {
     reviewStation('risk', 'Risk', 'Referral flags', 'integrity_review'),
     reviewStation('leads', 'Leads', 'Free Pick forms', 'leads_review'),
     reviewStation('radar', 'Radar', 'Public peer pages', 'competitor_review'),
+    reviewStation('growth', 'Growth', 'Peer positioning', 'business_review'),
+    reviewStation('acquisition', 'Acquisition', 'Source events', 'acquisition_review'),
   ];
   // Decorative hub from the visual reference. It is not an agent or work status.
   cells.splice(4, 0, `<div class="room-brain" aria-hidden="true"><div class="brain-halo"></div><div class="brain-art"><svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M90 116C78 128 59 118 59 105C42 107 32 93 37 80C20 72 24 51 40 46C38 30 54 20 68 25C73 11 87 13 90 23C93 13 107 11 112 25C126 20 142 30 140 46C156 51 160 72 143 80C148 93 138 107 121 105C121 118 102 128 90 116Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M90 24V115M68 27C66 39 77 42 83 43M43 47C55 43 62 49 63 59M38 80C50 75 62 80 66 89M61 104C65 94 77 91 84 96M112 27C114 39 103 42 97 43M137 47C125 43 118 49 117 59M142 80C130 75 118 80 114 89M119 104C115 94 103 91 96 96" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div class="brain-pedestal"><span>KBH HUB</span></div></div>`);
@@ -921,7 +923,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk', 'leads', 'radar'];
+const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk', 'leads', 'radar', 'growth', 'acquisition'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -942,12 +944,13 @@ function cameraFocus(key) {
   if (!stationNode) return;
   const grid = query('[data-stations]');
   viewport.dataset.showAll = 'false';
-  camera.zoom = mobileFloor.matches ? 1 : 1.22;
+  camera.zoom = mobileFloor.matches ? 0.72 : 1.22;
   const x = grid.offsetLeft + stationNode.offsetLeft + stationNode.offsetWidth / 2;
   const y = grid.offsetTop + stationNode.offsetTop + stationNode.offsetHeight / 2;
-  camera.panX = mobileFloor.matches ? 0 : Math.round(viewport.clientWidth / 2 - x * camera.zoom);
+  const targetX = Math.round(viewport.clientWidth / 2 - x * camera.zoom);
   const targetY = Math.round(viewport.clientHeight / 2 - y * camera.zoom);
-  camera.panY = mobileFloor.matches ? Math.max(viewport.clientHeight - world.scrollHeight, Math.min(0, targetY)) : targetY;
+  camera.panX = mobileFloor.matches ? Math.max(Math.min(0, viewport.clientWidth - world.offsetWidth * camera.zoom), Math.min(0, targetX)) : targetX;
+  camera.panY = mobileFloor.matches ? Math.max(Math.min(0, viewport.clientHeight - world.offsetHeight * camera.zoom), Math.min(0, targetY)) : targetY;
   world.classList.add('camera-moving');
   applyCamera();
 }
@@ -993,7 +996,14 @@ function startTour() {
 
 function showAll() {
   stopTour();
-  query('[data-floor-viewport]').dataset.showAll = 'true';
+  const viewport = query('[data-floor-viewport]');
+  viewport.dataset.showAll = 'true';
+  if (mobileFloor.matches) {
+    const world = query('[data-floor-world]');
+    const scale = viewport.clientWidth / world.offsetWidth;
+    viewport.style.setProperty('--overview-scale', String(scale));
+    viewport.style.setProperty('--overview-height', Math.ceil(world.offsetHeight * scale) + 'px');
+  }
   camera.panX = 0; camera.panY = 0; camera.zoom = 1;
   query('[data-floor-world]').classList.add('camera-moving');
   applyCamera();
@@ -1038,7 +1048,7 @@ viewport.addEventListener('pointermove', (event) => {
 });
 viewport.addEventListener('pointerup', () => { dragStart = null; setTimeout(() => { camera.dragging = false; }, 0); });
 viewport.addEventListener('pointercancel', () => { dragStart = null; camera.dragging = false; });
-window.addEventListener('resize', () => { if (reducedMotion.matches) showAll(); else if (selectedWorker && query('[data-floor-viewport]').dataset.showAll !== 'true') cameraFocus(selectedWorker); });
+window.addEventListener('resize', () => { if (reducedMotion.matches || query('[data-floor-viewport]').dataset.showAll === 'true') showAll(); else if (selectedWorker) cameraFocus(selectedWorker); });
 reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) showAll(); });
 
 function renderActivity(data) {
@@ -1169,7 +1179,7 @@ document.querySelectorAll('[data-task]').forEach((button) => button.addEventList
     const result = await response.json();
     delete pendingTaskIds[workflow];
     displayedRequestId = requestId;
-    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. Results appear after the next scheduled check.';
+    status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. The review is starting; refresh to see its result.';
     await load();
   } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }
   finally { button.disabled = false; }

@@ -20,7 +20,7 @@ export async function enqueueWarRoomRequest(db, input, now = new Date()) {
 // These checks run locally against existing records; none can send or publish.
 const EXECUTIVE_WORKFLOWS = Object.freeze([
   'publisher_review', 'production_review', 'distribution_review', 'community_review',
-  'technology_review', 'sports_review', 'integrity_review', 'experience_review', 'leads_review', 'competitor_review', 'cmo_review'
+  'technology_review', 'sports_review', 'integrity_review', 'experience_review', 'leads_review', 'acquisition_review', 'competitor_review', 'business_review', 'cmo_review'
 ]);
 
 async function runExecutiveReview(db, parentId, token, now, fetcher) {
@@ -38,7 +38,7 @@ async function runExecutiveReview(db, parentId, token, now, fetcher) {
       WHERE war_room_delegations.status='running'`)
       .bind(parentId,workflow,WORKFLOWS[workflow].department,started,token,parentId,token).run();
     if (!claim.meta?.changes) return null;
-    const result = await evaluateWarRoomWorkflow(db,workflow,now,fetcher);
+    const result = await evaluateWarRoomWorkflow(db,workflow,now,fetcher,parentId);
     const finish = await db.prepare(`UPDATE war_room_delegations SET status=?,summary=?,finished_at=?
       WHERE parent_id=? AND workflow=? AND status='running' AND lease_token=? AND EXISTS
         (SELECT 1 FROM war_room_requests WHERE id=? AND status='running' AND lease_token=?)`)
@@ -53,12 +53,13 @@ async function runExecutiveReview(db, parentId, token, now, fetcher) {
     summary: `Executive review: ${complete} checks completed; ${blocked} need owner attention. See department receipts for results.`};
 }
 
-export async function runWarRoomRequests(env, scheduledTime) {
+export async function runWarRoomRequests(env, scheduledTime, onlyId = null) {
   if (!env.DB) return;
   const now = new Date(scheduledTime), at = now.toISOString();
   const stale = new Date(now.getTime() - 15 * 60000).toISOString();
   const { results } = await env.DB.prepare(`SELECT id,workflow FROM war_room_requests
-    WHERE status='queued' OR (status='running' AND started_at < ?) ORDER BY created_at LIMIT 5`).bind(stale).all();
+    WHERE (status='queued' OR (status='running' AND started_at < ?)) AND (? IS NULL OR id=?)
+    ORDER BY created_at LIMIT 5`).bind(stale,onlyId,onlyId).all();
   for (const row of results) {
     const token = crypto.randomUUID();
     const claim = await env.DB.prepare(`UPDATE war_room_requests SET status='running',started_at=?,lease_token=?

@@ -11,6 +11,8 @@ async function setup() {
  db.exec(await readFile(new URL('./migrations/010_war_room_experience_review.sql',import.meta.url),'utf8'));
  db.exec(await readFile(new URL('./migrations/011_war_room_delegations.sql',import.meta.url),'utf8'));
  db.exec(await readFile(new URL('./migrations/012_war_room_leads_review.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/013_war_room_industry_review.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/014_war_room_acquisition_review.sql',import.meta.url),'utf8'));
  db.exec(`CREATE TABLE calendar_posts(scheduled_at TEXT,x_state TEXT,ig_state TEXT); CREATE TABLE approved_posts(status TEXT); CREATE TABLE war_room_agent_reports(agent TEXT,occurred_at TEXT);`);
  const wrap=(sql,args=[])=>({ bind(...a){return wrap(sql,a)}, async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}, async first(){return db.prepare(sql).get(...args)||null}, async all(){return {results:db.prepare(sql).all(...args)}} });
  return {db,prepare:sql=>wrap(sql)};
@@ -109,7 +111,7 @@ test('stale delivery backlog escalates without exposing an address',async()=>{
  assert.doesNotMatch(row.summary,/example.com/); DB.db.close();
 });
 
-test('executive review executes eleven fixed reviews and records each real result',async()=>{
+test('executive review executes thirteen fixed reviews and records each real result',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
  CREATE TABLE posted_log(platform TEXT,status TEXT);
@@ -118,18 +120,18 @@ test('executive review executes eleven fixed reviews and records each real resul
  CREATE TABLE wall_abuse_flags(created_at TEXT);
  CREATE TABLE free_pick_email_outbox(status TEXT,created_at TEXT);
  CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
- CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT);
+ CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT,source TEXT);
  INSERT INTO approved_posts VALUES ('approved');`);
  const id='50000000-0000-4000-8000-000000000000';
  assert.equal((await enqueueWarRoomRequest(DB,{requestId:id,workflow:'executive_review'})).status,'queued');
  await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>Discord VIP</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:00:00Z'));
  let parent=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
  let children=DB.db.prepare('SELECT * FROM war_room_delegations WHERE parent_id=?').all(id);
- assert.equal(parent.status,'completed'); assert.match(parent.summary,/11 checks completed; 0 need owner attention/);
- assert.equal(children.length,11); assert.ok(children.every(row=>row.status==='completed'));
+ assert.equal(parent.status,'completed'); assert.match(parent.summary,/13 checks completed; 0 need owner attention/);
+ assert.equal(children.length,13); assert.ok(children.every(row=>row.status==='completed'));
  assert.match(children.find(row=>row.workflow==='publisher_review').summary,/held or failed X: 0/);
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:05:00Z'));
- assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations').get().n,11); DB.db.close();
+ assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations').get().n,13); DB.db.close();
 });
 test('executive review reports blocked departments when sources are missing',async()=>{
  const DB=await setup(), id='60000000-0000-4000-8000-000000000000';
@@ -137,7 +139,7 @@ test('executive review reports blocked departments when sources are missing',asy
  await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>community</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:00:00Z'));
  const parent=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
  const children=DB.db.prepare('SELECT * FROM war_room_delegations WHERE parent_id=?').all(id);
- assert.equal(parent.status,'blocked'); assert.equal(children.length,11);
+ assert.equal(parent.status,'blocked'); assert.equal(children.length,13);
  assert.ok(children.some(row=>row.status==='blocked' && row.summary.includes('source unavailable')));
  assert.ok(children.some(row=>row.status==='completed')); DB.db.close();
 });
@@ -160,7 +162,7 @@ test('a replaced parent lease prevents an old executive attempt completing a chi
  DB.prepare=prepare;
  await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>community</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:20:00Z'));
  assert.equal(DB.db.prepare('SELECT status FROM war_room_requests WHERE id=?').get(id).status,'blocked');
- assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations WHERE parent_id=?').get(id).n,11);
+ assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations WHERE parent_id=?').get(id).n,13);
  DB.db.close();
 });
 
@@ -185,4 +187,22 @@ test('lead and peer allowlist migration preserves a parent and its child receipt
  assert.equal(db.prepare("SELECT summary FROM war_room_delegations WHERE parent_id='a'").get().summary,'actual result');
  db.exec("INSERT INTO war_room_requests(id,workflow,department,status,created_at) VALUES ('b','competitor_review','Competitor Intelligence','queued','2026-12-08')");
  db.close();
+});
+test('immediate execution only claims the newly authorized request',async()=>{
+ const DB=await setup(), first='90000000-0000-4000-8000-000000000000', second='90000000-0000-4000-8000-000000000001';
+ await enqueueWarRoomRequest(DB,{requestId:first,workflow:'cmo_review'});
+ await enqueueWarRoomRequest(DB,{requestId:second,workflow:'cmo_review'});
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'),second);
+ assert.equal(DB.db.prepare('SELECT status FROM war_room_requests WHERE id=?').get(first).status,'queued');
+ assert.equal(DB.db.prepare('SELECT status FROM war_room_requests WHERE id=?').get(second).status,'completed'); DB.db.close();
+});
+
+test('acquisition review reports source events without claiming advertising spend or paid conversions',async()=>{
+ const DB=await setup(),id='a0000000-0000-4000-8000-000000000000';
+ DB.db.exec(`CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT,source TEXT,session_id TEXT);
+ INSERT INTO free_pick_gate_events VALUES ('form_view','2026-12-07T18:00:00.000Z','x','private-session'),('form_view','2026-12-07T18:00:00.000Z','google','other');`);
+ await enqueueWarRoomRequest(DB,{requestId:id,workflow:'acquisition_review'}); await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const row=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
+ assert.equal(row.status,'completed'); assert.match(row.summary,/labeled X in the last 24 hours: 1/); assert.match(row.summary,/labeled Google in the last 24 hours: 1/);
+ assert.match(row.summary,/not proof of paid advertising/); assert.doesNotMatch(row.summary,/private-session/); DB.db.close();
 });
