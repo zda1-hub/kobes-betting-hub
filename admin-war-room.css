@@ -247,3 +247,31 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .activity-item{min-width:0}.activity-item>div{min-width:0;overflow-wrap:anywhere}
 @media(max-width:620px){.activity-item{grid-template-columns:minmax(0,1fr) auto}}
 @media(min-width:981px){.floor-world .stations{row-gap:48px}.floor-world{height:1180px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1180px}}
+
+/* The reference uses upright monitors and small robots standing on deep,
+   diamond-shaped desks. The desk lights are scenery; only receipt-backed
+   working states animate the robots. */
+@media (min-width:981px){
+  .floor-world .stations{max-width:1050px;column-gap:20px;row-gap:30px}
+  .floor-world .worker-scene{height:198px;perspective:700px}
+  .floor-world .worker-platform{left:17%;right:17%;bottom:13px;height:108px;border-radius:3px;transform:rotateX(60deg) rotateZ(-45deg);background:linear-gradient(140deg,#702476,#271145 62%,#120b26);box-shadow:0 8px 0 #1a092c,0 12px 0 #bc3fd599,0 0 24px var(--worker-accent),inset 0 0 0 11px #a64ebe22}
+  .floor-world .worker-platform:after{content:"";position:absolute;inset:14px;border:1px solid var(--worker-accent);box-shadow:inset 0 0 18px #f68bff55}
+  .floor-world .worker-bot{left:20%;top:37px;transform:scale(.86);z-index:2}
+  .floor-world .worker-console{right:13%;top:5px;width:118px;height:101px;transform:perspective(500px) rotateY(-19deg) skewY(-4deg);border-width:2px;border-radius:4px;background:linear-gradient(145deg,#1b1130,#381456);box-shadow:5px 6px 0 #110a23,0 0 15px var(--worker-accent)}
+  .floor-world .worker-console:before{content:"";position:absolute;left:50%;top:100%;height:35px;width:3px;background:var(--worker-accent);box-shadow:0 0 8px var(--worker-accent)}
+  .floor-world .worker-orb{left:18%;top:44px;width:7px;height:7px}
+  .floor-world .station-copy{width:max-content;max-width:100%;min-height:0;margin:-5px auto 0;padding:7px 10px;border-radius:8px;background:#1b102cec;box-shadow:0 3px 0 #10091e,0 0 13px #b857dc55}
+  .floor-world .station-top{gap:9px}.floor-world .station h3{font-size:13px}.floor-world .worker-name{font-size:10px}.floor-world .status-chip{padding:4px 7px;font-size:10px}
+  .floor-world .station[data-selected="true"] .worker-platform{box-shadow:0 8px 0 #1a092c,0 12px 0 #bc3fd599,0 0 42px var(--worker-accent),inset 0 0 0 11px #a64ebe22}
+  .room-brain .brain-pedestal{left:22%;right:22%;bottom:12px;height:105px;border-radius:3px;transform:rotateX(60deg) rotateZ(-45deg);box-shadow:0 12px 0 #16091f,0 18px 0 #8e2c9a,0 0 30px #fa3bd699}
+  .room-brain .brain-pedestal span{transform:rotate(45deg) scaleY(1.4);font-size:9px}
+  .brain-halo{top:0}.brain-art{top:8px;z-index:2}
+  .room-brain:after{content:"";position:absolute;top:142px;width:92px;height:60px;border:2px solid #fb60ec99;border-radius:50%;box-shadow:0 12px 0 -1px #d939dc77,0 24px 0 -1px #ff60ea55,0 0 25px #ff36dc;transform:rotateX(62deg)}
+}
+@media(prefers-reduced-motion:reduce){.floor-world.camera-moving,.floor-world .station-copy{transition:none}}
+@media(max-width:980px){
+  .floor-world .worker-scene{perspective:600px}
+  .floor-world .worker-platform{left:18%;right:18%;height:76px;bottom:2px;border-radius:3px;transform:rotateX(60deg) rotateZ(-45deg);box-shadow:0 8px 0 #1a092c,0 12px 0 #bc3fd588,0 0 22px var(--worker-accent),inset 0 0 0 8px #a64ebe22}
+  .floor-world .worker-console{border-radius:4px}
+  .floor-world .worker-bot{z-index:2}
+}

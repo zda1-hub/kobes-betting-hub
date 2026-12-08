@@ -27,6 +27,10 @@ export const WORKFLOWS = Object.freeze({
   integrity_review: { department: 'Compliance & Risk', sources: [
     ['referral abuse flags in the last 24 hours', "SELECT COUNT(*) AS count FROM wall_abuse_flags WHERE created_at >= ? AND created_at <= ?", 'window'],
   ] },
+  experience_review: { department: 'Customer Experience', sources: [
+    ['Free Pick emails awaiting delivery', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending')"],
+    ['Free Pick emails accepted in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_receipts WHERE accepted_at >= ? AND accepted_at <= ?", 'window'],
+  ] },
   cmo_review: { department: 'Executive AI Management', sources: [
     ['CMO reports in the last 24 hours', "SELECT COUNT(*) AS count FROM war_room_agent_reports WHERE agent='cmo' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
   ] },

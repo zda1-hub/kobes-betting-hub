@@ -8,6 +8,7 @@ async function setup() {
  const db=new DatabaseSync(':memory:');
  db.exec(await readFile(new URL('./migrations/008_war_room_requests.sql',import.meta.url),'utf8'));
  db.exec(await readFile(new URL('./migrations/009_war_room_more_reviews.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/010_war_room_experience_review.sql',import.meta.url),'utf8'));
  db.exec(`CREATE TABLE calendar_posts(scheduled_at TEXT,x_state TEXT,ig_state TEXT); CREATE TABLE approved_posts(status TEXT); CREATE TABLE war_room_agent_reports(agent TEXT,occurred_at TEXT);`);
  const wrap=(sql,args=[])=>({ bind(...a){return wrap(sql,a)}, async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}, async first(){return db.prepare(sql).get(...args)||null}, async all(){return {results:db.prepare(sql).all(...args)}} });
  return {db,prepare:sql=>wrap(sql)};
@@ -73,5 +74,20 @@ test('allowlist migration preserves queued and completed requests and their leas
  db.exec(await readFile(new URL('./migrations/009_war_room_more_reviews.sql',import.meta.url),'utf8'));
  assert.deepEqual({...db.prepare('SELECT id,workflow,status,lease_token FROM war_room_requests').get()},{id:'a',workflow:'cmo_review',status:'running',lease_token:'lease'});
  db.exec("INSERT INTO war_room_requests(id,workflow,department,status,created_at) VALUES ('b','sports_review','Sports Intelligence','queued','2026-12-07')");
- assert.equal(db.prepare('SELECT COUNT(*) AS count FROM war_room_requests').get().count,2); db.close();
+ db.exec(await readFile(new URL('./migrations/010_war_room_experience_review.sql',import.meta.url),'utf8'));
+ assert.equal(db.prepare('SELECT COUNT(*) AS count FROM war_room_requests').get().count,2);
+ assert.equal(db.prepare("SELECT lease_token FROM war_room_requests WHERE id='a'").get().lease_token,'lease');
+ db.exec("INSERT INTO war_room_requests(id,workflow,department,status,created_at) VALUES ('c','experience_review','Customer Experience','queued','2026-12-07')"); db.close();
+});
+
+test('customer experience review reports delivery aggregates and never email addresses',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT,provider_message_id TEXT);
+ INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com'),('sent','other@example.com');
+ INSERT INTO free_pick_email_receipts VALUES ('2026-12-07T18:00:00.000Z','private-provider-id');`);
+ assert.equal((await enqueueWarRoomRequest(DB,{requestId:'30000000-0000-4000-8000-000000000000',workflow:'experience_review'})).status,'queued');
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
+ assert.equal(row.status,'completed'); assert.match(row.summary,/awaiting delivery: 1/); assert.match(row.summary,/accepted in the last 24 hours: 1/);
+ assert.doesNotMatch(row.summary,/example.com|private-provider/); DB.db.close();
 });
