@@ -293,3 +293,26 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 @media(max-width:980px){.floor-world{height:2050px}.floor-viewport[data-show-all="true"] .floor-world{min-height:2050px}}
 @media(max-width:720px){.floor-world{height:2050px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important;min-height:0}}
 @media(max-width:360px){.floor-world{height:3400px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important}}
+
+.station[data-worker="leads"]{--worker-accent:#8ef0c1}
+@media(min-width:981px){
+  .floor-world .stations{grid-template-areas:"source cmo script" "render hub review" "x tech instagram" "sports care risk" ". leads ."}
+  .floor-world .station[data-worker="leads"]{grid-area:leads}
+  .floor-world{height:1830px}.floor-viewport[data-show-all="true"] .floor-world{min-height:1830px}
+  .floor-world .isometric-floor{height:1450px;top:56%}
+}
+@media(max-width:980px){.floor-world{height:2250px}.floor-viewport[data-show-all="true"] .floor-world{min-height:2250px}}
+@media(max-width:720px){.floor-world{height:2250px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important;min-height:0}}
+@media(max-width:360px){.floor-world{height:3700px!important}.floor-viewport[data-show-all="true"] .floor-world{height:auto!important}}
+/* At narrow widths, give receipt summaries the full card instead of squeezing
+   them beside timestamps; event IDs and long results stay readable. */
+@media(max-width:420px){
+  .activity-item{grid-template-columns:minmax(0,1fr);gap:5px}
+  .activity-item .kind,.activity-item time{grid-column:1;grid-row:auto}
+}
+
+.station[data-worker="radar"]{--worker-accent:#ffd493}
+@media(min-width:981px){
+  .floor-world .stations{grid-template-areas:"source cmo script" "render hub review" "x tech instagram" "sports care risk" ". leads radar"}
+  .floor-world .station[data-worker="radar"]{grid-area:radar}
+}

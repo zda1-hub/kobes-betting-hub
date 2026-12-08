@@ -1,6 +1,7 @@
 const config = window.__KBH_MEMBERSHIP_CONFIG__;
 const query = (selector) => document.querySelector(selector);
 const fragment = new URLSearchParams(location.hash.slice(1));
+let displayedRequestId = '';
 let token = fragment.get('session') || localStorage.getItem('kbh.admin.session') || sessionStorage.getItem('kbh.admin.session') || '';
 if (fragment.get('session')) history.replaceState(null, '', location.pathname);
 if (token) localStorage.setItem('kbh.admin.session', token);
@@ -799,7 +800,10 @@ const proposedRoles = {
 
 function renderDepartments(data) {
   const requestRows = data.activity?.requests?.status === 'available' ? data.activity.requests.rows || [] : [];
-  const jobRows = data.activity?.jobs?.status === 'available' ? data.activity.jobs.rows || [] : [];
+  const jobRows = [
+    ...(data.activity?.jobs?.status === 'available' ? data.activity.jobs.rows || [] : []),
+    ...(data.activity?.delegations?.status === 'available' ? data.activity.delegations.rows || [] : []),
+  ];
   const reviews = [...requestRows, ...jobRows].filter(row => ['completed', 'blocked'].includes(row.status))
     .sort((a, b) => (dateValue(b.finishedAt)?.getTime() || 0) - (dateValue(a.finishedAt)?.getTime() || 0));
   query('[data-department-grid]').innerHTML = departments.map(([name, purpose, workers]) =>
@@ -860,11 +864,14 @@ function stations(data) {
   const reelStatus = stalePendingReel ? ['unknown', 'No current-day pick'] :
     pick?.instagramConnectionStatus === 'expired' ? ['error', 'Token expired'] :
     stateFor(pick?.instagramReelStatus || reel?.state);
-  const requestRows = activity?.requests?.status === 'available' ? activity.requests.rows || [] : [];
+  const requestRows = [
+    ...(activity?.requests?.status === 'available' ? activity.requests.rows || [] : []),
+    ...(activity?.delegations?.status === 'available' ? (activity.delegations.rows || []).map(row => ({...row, id: row.parentId + '/' + row.workflow})) : []),
+  ].sort((a, b) => (dateValue(b.startedAt || b.createdAt)?.getTime() || 0) - (dateValue(a.startedAt || a.createdAt)?.getTime() || 0));
   const reviewStation = (key, name, title, workflow) => {
     const receipt = requestRows.find(row => row.workflow === workflow);
     const state = receipt?.status === 'completed' ? ['ok', 'Completed'] : receipt?.status === 'blocked' ? ['error', 'Blocked'] :
-      receipt?.status === 'running' ? ['warn', 'Working'] : receipt?.status === 'queued' ? ['warn', 'Scheduled'] : ['unknown', 'No review yet'];
+      receipt?.status === 'running' ? ['warn', 'Working'] : receipt?.status === 'queued' ? ['warn', 'Scheduled'] : activity?.requests?.status === 'available' || activity?.delegations?.status === 'available' ? ['unknown', 'No review yet'] : ['unknown', 'Unavailable'];
     const when = receipt?.finishedAt || receipt?.startedAt || receipt?.createdAt;
     const detail = receipt ? (receipt.summary || 'Review requested; awaiting the next queue check.') + ' Event ID: ' + receipt.id :
       activity?.requests?.status === 'available' ? 'No owner-requested review receipt yet.' : 'Review receipts are unavailable.';
@@ -896,6 +903,8 @@ function stations(data) {
     reviewStation('sports', 'Sports', 'College refresh', 'sports_review'),
     reviewStation('care', 'Care', 'Email delivery', 'experience_review'),
     reviewStation('risk', 'Risk', 'Referral flags', 'integrity_review'),
+    reviewStation('leads', 'Leads', 'Free Pick forms', 'leads_review'),
+    reviewStation('radar', 'Radar', 'Public peer pages', 'competitor_review'),
   ];
   // Decorative hub from the visual reference. It is not an agent or work status.
   cells.splice(4, 0, `<div class="room-brain" aria-hidden="true"><div class="brain-halo"></div><div class="brain-art"><svg viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M90 116C78 128 59 118 59 105C42 107 32 93 37 80C20 72 24 51 40 46C38 30 54 20 68 25C73 11 87 13 90 23C93 13 107 11 112 25C126 20 142 30 140 46C156 51 160 72 143 80C148 93 138 107 121 105C121 118 102 128 90 116Z" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M90 24V115M68 27C66 39 77 42 83 43M43 47C55 43 62 49 63 59M38 80C50 75 62 80 66 89M61 104C65 94 77 91 84 96M112 27C114 39 103 42 97 43M137 47C125 43 118 49 117 59M142 80C130 75 118 80 114 89M119 104C115 94 103 91 96 96" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div><div class="brain-pedestal"><span>KBH HUB</span></div></div>`);
@@ -912,7 +921,7 @@ function stations(data) {
 const camera = {
   index: 0, playing: false, timer: null, panX: 0, panY: 0, zoom: 1, dragging: false
 };
-const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk'];
+const workerKeys = ['cmo', 'source', 'script', 'render', 'review', 'x', 'instagram', 'tech', 'sports', 'care', 'risk', 'leads', 'radar'];
 let selectedWorker = '';
 let cameraInitialized = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1040,14 +1049,17 @@ function renderActivity(data) {
     for (const row of source.rows || []) {
       const when = row[timeKey] || row.scheduledAt || row.createdAt || row.claimedAt || row.startedAt;
       if (!dateValue(when)) continue;
-      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : null });
+      events.push({ label, name: name(row), state: row[statusKey] || 'unknown', when, eventId: label === 'REQUEST' ? row.id : label === 'DELEGATED CHECK' ? row.parentId + '/' + row.workflow : null });
     }
   }
   add(activity?.xPosts, 'X POST', (row) => 'X item ' + String(row.id || '').slice(0, 30), 'publishedAt', 'status');
   add(activity?.reels, 'REEL', (row) => 'Free Pick ' + (row.operatingDate || 'date unavailable'), 'publishedAt', 'state');
   add(activity?.resultStories, 'STORY', (row) => 'Result story ' + String(row.pickId || '').slice(0, 24), 'publishedAt', 'state');
   add(activity?.truck, 'TRUCK', (row) => 'Road to the Truck ' + (row.platform || 'post'), 'postedAt', 'status');
-  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued'), 'finishedAt', 'status');
+  add(activity?.delegations, 'DELEGATED CHECK', (row) => row.department + ': ' + (row.summary || 'Review in progress'), 'finishedAt', 'status');
+  add(activity?.requests, 'REQUEST', (row) => row.department + ': ' + (row.summary || 'Review queued') +
+    (row.workflow === 'executive_review' && dateValue(row.finishedAt) && dateValue(row.finishedAt) < new Date('2026-12-08T23:33:34Z')
+      ? ' Earlier runs did not escalate held content or delivery errors; check the department receipts.' : ''), 'finishedAt', 'status');
   add(activity?.jobs, 'JOB', (row) => row.department + ': ' + (row.summary || 'Workflow started'), 'finishedAt', 'status');
   add(activity?.briefings, 'BRIEFING', (row) => row.summary || 'Briefing run started', 'finishedAt', 'status');
   add(activity?.agents, 'GROK BOT', (row) => row.agent.toUpperCase() + ': ' + row.summary, 'occurredAt', 'status');
@@ -1089,6 +1101,11 @@ function render(data) {
     else showAll();
   }
   renderActivity(data);
+  const shownRequest = displayedRequestId && data.activity?.requests?.status === 'available'
+    ? (data.activity.requests.rows || []).find(row => row.id === displayedRequestId) : null;
+  if (shownRequest && ['completed', 'blocked'].includes(shownRequest.status)) {
+    query('[data-task-status]').textContent = 'Review ' + shownRequest.status + '. eventId: ' + displayedRequestId + '. See receipts for results.';
+  }
   renderScheduled(data);
   renderDepartments(data);
   query('[data-status]').textContent = data.status === 'available' ? 'Live publisher snapshot loaded.' :
@@ -1151,6 +1168,7 @@ document.querySelectorAll('[data-task]').forEach((button) => button.addEventList
     if (!response.ok) throw new Error('Could not queue the review. Try again.');
     const result = await response.json();
     delete pendingTaskIds[workflow];
+    displayedRequestId = requestId;
     status.textContent = result.status === 'duplicate' ? 'Existing request: ' + result.jobStatus + '. eventId: ' + requestId : 'Review queued. eventId: ' + requestId + '. Results appear after the next scheduled check.';
     await load();
   } catch (error) { status.textContent = error.message || 'Could not queue the review. Try again.'; }

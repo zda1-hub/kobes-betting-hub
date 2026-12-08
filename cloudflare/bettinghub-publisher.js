@@ -361,7 +361,9 @@ async function warRoomSnapshot(request, env) {
     FROM war_room_jobs ORDER BY created_at DESC LIMIT 30`);
   const requests = await read(`SELECT id, workflow, department, status, summary, created_at AS createdAt,
     started_at AS startedAt, finished_at AS finishedAt FROM war_room_requests ORDER BY created_at DESC LIMIT 30`);
-  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs, requests }, 200,
+  const delegations = await read(`SELECT parent_id AS parentId, workflow, department, status, summary,
+    started_at AS startedAt, finished_at AS finishedAt FROM war_room_delegations ORDER BY started_at DESC LIMIT 90`);
+  return json({ observedAt: new Date().toISOString(), calendar, xPosts, reels, resultStories, truck, agents, briefings, jobs, requests, delegations }, 200,
     { 'cache-control': 'no-store' });
 }
 

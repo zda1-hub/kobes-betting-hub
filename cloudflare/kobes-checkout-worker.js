@@ -3235,7 +3235,7 @@ async function adminWarRoomRequest(request, env, origin) {
   let input;
   try { input = JSON.parse(await readTextWithLimit(request, 1024)); }
   catch { return json({ error: 'Invalid request.' }, 400, origin); }
-  if (!input || !['publisher_review','cmo_review','production_review','distribution_review','community_review','technology_review','sports_review','integrity_review','experience_review'].includes(input.workflow) ||
+  if (!input || !['publisher_review','cmo_review','production_review','distribution_review','community_review','technology_review','sports_review','integrity_review','experience_review','executive_review','leads_review','competitor_review'].includes(input.workflow) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId || ''))
     return json({ error: 'Invalid request.' }, 400, origin);
   try {

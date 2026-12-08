@@ -9,6 +9,8 @@ async function setup() {
  db.exec(await readFile(new URL('./migrations/008_war_room_requests.sql',import.meta.url),'utf8'));
  db.exec(await readFile(new URL('./migrations/009_war_room_more_reviews.sql',import.meta.url),'utf8'));
  db.exec(await readFile(new URL('./migrations/010_war_room_experience_review.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/011_war_room_delegations.sql',import.meta.url),'utf8'));
+ db.exec(await readFile(new URL('./migrations/012_war_room_leads_review.sql',import.meta.url),'utf8'));
  db.exec(`CREATE TABLE calendar_posts(scheduled_at TEXT,x_state TEXT,ig_state TEXT); CREATE TABLE approved_posts(status TEXT); CREATE TABLE war_room_agent_reports(agent TEXT,occurred_at TEXT);`);
  const wrap=(sql,args=[])=>({ bind(...a){return wrap(sql,a)}, async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}, async first(){return db.prepare(sql).get(...args)||null}, async all(){return {results:db.prepare(sql).all(...args)}} });
  return {db,prepare:sql=>wrap(sql)};
@@ -42,9 +44,11 @@ test('production, Reel, and Discord reviews report only their actual source reco
  for (let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`10000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
  const rows=DB.db.prepare('SELECT workflow,status,summary FROM war_room_requests ORDER BY workflow').all();
- assert.equal(rows.length,3); assert.ok(rows.every(row=>row.status==='completed'));
+ assert.equal(rows.length,3); assert.equal(rows.find(row=>row.workflow==='production_review').status,'blocked');
+ assert.equal(rows.find(row=>row.workflow==='distribution_review').status,'blocked');
+ assert.equal(rows.find(row=>row.workflow==='community_review').status,'completed');
  assert.match(rows.find(row=>row.workflow==='production_review').summary,/held X calendar items: 1/);
- assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/i);
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/provider error/);
  DB.db.close();
@@ -61,7 +65,9 @@ test('new department checks use aggregate observed data without exposing sensiti
  for(let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`20000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
  const rows=DB.db.prepare('SELECT workflow,status,summary FROM war_room_requests').all();
- assert.equal(rows.length,3); assert.ok(rows.every(r=>r.status==='completed'));
+ assert.equal(rows.length,3); assert.equal(rows.find(r=>r.workflow==='technology_review').status,'blocked');
+ assert.equal(rows.find(r=>r.workflow==='integrity_review').status,'blocked');
+ assert.equal(rows.find(r=>r.workflow==='sports_review').status,'completed');
  assert.match(rows.find(r=>r.workflow==='technology_review').summary,/errors in the last 24 hours: 1/);
  assert.match(rows.find(r=>r.workflow==='sports_review').summary,/refresh attempts in the last 24 hours: 1/);
  assert.match(rows.find(r=>r.workflow==='integrity_review').summary,/flags in the last 24 hours: 1/);
@@ -101,4 +107,82 @@ test('stale delivery backlog escalates without exposing an address',async()=>{
  const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
  assert.equal(row.status,'blocked'); assert.match(row.summary,/Owner attention: Free Pick emails awaiting delivery for over 24 hours/);
  assert.doesNotMatch(row.summary,/example.com/); DB.db.close();
+});
+
+test('executive review executes eleven fixed reviews and records each real result',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
+ CREATE TABLE posted_log(platform TEXT,status TEXT);
+ CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT);
+ CREATE TABLE trends_college_refresh_attempt(attempted_at TEXT);
+ CREATE TABLE wall_abuse_flags(created_at TEXT);
+ CREATE TABLE free_pick_email_outbox(status TEXT,created_at TEXT);
+ CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
+ CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT);
+ INSERT INTO approved_posts VALUES ('approved');`);
+ const id='50000000-0000-4000-8000-000000000000';
+ assert.equal((await enqueueWarRoomRequest(DB,{requestId:id,workflow:'executive_review'})).status,'queued');
+ await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>Discord VIP</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:00:00Z'));
+ let parent=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
+ let children=DB.db.prepare('SELECT * FROM war_room_delegations WHERE parent_id=?').all(id);
+ assert.equal(parent.status,'completed'); assert.match(parent.summary,/11 checks completed; 0 need owner attention/);
+ assert.equal(children.length,11); assert.ok(children.every(row=>row.status==='completed'));
+ assert.match(children.find(row=>row.workflow==='publisher_review').summary,/held or failed X: 0/);
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:05:00Z'));
+ assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations').get().n,11); DB.db.close();
+});
+test('executive review reports blocked departments when sources are missing',async()=>{
+ const DB=await setup(), id='60000000-0000-4000-8000-000000000000';
+ await enqueueWarRoomRequest(DB,{requestId:id,workflow:'executive_review'});
+ await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>community</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:00:00Z'));
+ const parent=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
+ const children=DB.db.prepare('SELECT * FROM war_room_delegations WHERE parent_id=?').all(id);
+ assert.equal(parent.status,'blocked'); assert.equal(children.length,11);
+ assert.ok(children.some(row=>row.status==='blocked' && row.summary.includes('source unavailable')));
+ assert.ok(children.some(row=>row.status==='completed')); DB.db.close();
+});
+test('a replaced parent lease prevents an old executive attempt completing a child',async()=>{
+ const DB=await setup(), id='70000000-0000-4000-8000-000000000000';
+ await enqueueWarRoomRequest(DB,{requestId:id,workflow:'executive_review'});
+ const prepare=DB.prepare; let replaced=false;
+ DB.prepare=sql=>{
+   const stmt=prepare(sql);
+   if (!replaced && sql.includes('SELECT COUNT(*) AS count FROM approved_posts')) {
+     replaced=true;
+     DB.db.prepare("UPDATE war_room_requests SET lease_token='replacement' WHERE id=?").run(id);
+   }
+   return stmt;
+ };
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const parent=DB.db.prepare('SELECT status,lease_token FROM war_room_requests WHERE id=?').get(id);
+ const child=DB.db.prepare('SELECT status FROM war_room_delegations WHERE parent_id=?').get(id);
+ assert.equal(parent.status,'running'); assert.equal(parent.lease_token,'replacement'); assert.equal(child.status,'running');
+ DB.prepare=prepare;
+ await runWarRoomRequests({DB,WAR_ROOM_FETCH:async()=>new Response('<html>community</html>',{headers:{'content-type':'text/html'}})},Date.parse('2026-12-07T19:20:00Z'));
+ assert.equal(DB.db.prepare('SELECT status FROM war_room_requests WHERE id=?').get(id).status,'blocked');
+ assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM war_room_delegations WHERE parent_id=?').get(id).n,11);
+ DB.db.close();
+});
+
+test('lead activity review counts recorded events without claiming paid memberships',async()=>{
+ const DB=await setup(), id='80000000-0000-4000-8000-000000000000';
+ DB.db.exec(`CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT,session_id TEXT);
+ INSERT INTO free_pick_gate_events VALUES ('form_view','2026-12-07T18:00:00.000Z','private-session'),('submit_success','2026-12-07T18:00:00.000Z','private-session');`);
+ await enqueueWarRoomRequest(DB,{requestId:id,workflow:'leads_review'});
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const row=DB.db.prepare('SELECT status,summary FROM war_room_requests WHERE id=?').get(id);
+ assert.equal(row.status,'completed'); assert.match(row.summary,/not unique people.*: 1/);
+ assert.match(row.summary,/not paid memberships.*: 1/); assert.doesNotMatch(row.summary,/private-session/); DB.db.close();
+});
+test('lead and peer allowlist migration preserves a parent and its child receipts',async()=>{
+ const db=new DatabaseSync(':memory:');
+ for(const file of ['008_war_room_requests.sql','009_war_room_more_reviews.sql','010_war_room_experience_review.sql','011_war_room_delegations.sql'])
+  db.exec(await readFile(new URL('./migrations/'+file,import.meta.url),'utf8'));
+ db.exec("INSERT INTO war_room_requests VALUES ('a','executive_review','Executive AI Management','running','2026-12-08','2026-12-08',NULL,'lease',NULL)");
+ db.exec("INSERT INTO war_room_delegations VALUES ('a','cmo_review','Executive AI Management','completed','2026-12-08','2026-12-08','lease','actual result')");
+ db.exec(await readFile(new URL('./migrations/012_war_room_leads_review.sql',import.meta.url),'utf8'));
+ assert.equal(db.prepare("SELECT lease_token FROM war_room_requests WHERE id='a'").get().lease_token,'lease');
+ assert.equal(db.prepare("SELECT summary FROM war_room_delegations WHERE parent_id='a'").get().summary,'actual result');
+ db.exec("INSERT INTO war_room_requests(id,workflow,department,status,created_at) VALUES ('b','competitor_review','Competitor Intelligence','queued','2026-12-08')");
+ db.close();
 });
