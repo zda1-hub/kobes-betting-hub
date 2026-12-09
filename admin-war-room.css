@@ -376,3 +376,8 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .floor-world .bot-body{border-color:#f4e8ff;background:linear-gradient(130deg,#f6d9ff 0,var(--worker-accent) 30%,#5c2c9c 67%,#261545 100%);box-shadow:inset 3px 4px 5px #fff9,inset -4px -4px 6px #18072a88,0 4px 4px #09041699}
 .floor-world .bot-arm{background:linear-gradient(100deg,#f1dfff,#675382 55%,#251735);box-shadow:inset 2px 2px 3px #fff8,0 2px 5px #08031199}
 .floor-world .bot-foot{background:linear-gradient(135deg,#fff1ff,#a795c8);box-shadow:0 3px 3px #10051b99}
+
+/* The mobile floor uses the same panning camera as desktop. The earlier
+   stacked layout disabled its transition, which made each tour stop jump. */
+@media(max-width:720px){.floor-world.camera-moving{transition:transform 1800ms cubic-bezier(.19,1,.22,1)}}
+@media(prefers-reduced-motion:reduce){.floor-world.camera-moving{transition:none}}
