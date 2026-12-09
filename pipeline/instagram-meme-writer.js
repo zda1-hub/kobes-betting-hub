@@ -21,7 +21,9 @@ async function createMemeCopy({source,framePaths,env=process.env,fetchImpl=fetch
      !/^https:\/\/www\.instagram\.com\/(?:reel|p)\/[\w-]+\/?$/.test(source?.permalink||'') ||
      !Array.isArray(framePaths)||!framePaths.length||framePaths.length>6||!env.OPENAI_API_KEY || typeof canSpend!=='function') throw new Error('Meme copy setup incomplete');
   // Both the existing account budget and an explicit per-meme budget must allow a request.
-  if(!(await db.openAIBudgetStatus(env)).allowed || await canSpend()!==true) return {status:'held',reason:'budget_unavailable'};
+  const budget=await db.openAIBudgetStatus(env);
+  const nearLimit=['dailyRequests','monthlyRequests','dailyUsd','monthlyUsd'].some(key=>Number.isFinite(budget.limits?.[key]) && Number(budget.usage?.[key]||0)>=budget.limits[key]*0.75);
+  if(!budget.allowed || nearLimit || await canSpend()!==true) return {status:'held',reason:'budget_unavailable'};
   const images=[];
   for(const file of framePaths){const bytes=await fs.readFile(file);if(!bytes.length||bytes.length>2*1024*1024)throw new Error('Invalid frame');images.push({type:'input_image',image_url:`data:image/jpeg;base64,${bytes.toString('base64')}`,detail:'low'});}
   const model=env.OPENAI_PICK_ANALYSIS_MODEL||'gpt-5.6-luna';

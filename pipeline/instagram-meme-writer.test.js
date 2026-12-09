@@ -10,3 +10,8 @@ test('writer fails closed on missing budget and records a genuine draft request'
  assert.equal(result.status,'draft');assert.equal(calls[0][1].status,'SUCCEEDED');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+test('holds meme generation while the existing shared provider budget is near its limit',async()=>{
+ let called=false;const db={openAIBudgetStatus:async()=>({allowed:true,usage:{dailyRequests:75},limits:{dailyRequests:100}})};
+ const result=await createMemeCopy({source:{sourceId:'123456',sourceAccount:'account',permalink:'https://www.instagram.com/reel/abc/'},framePaths:['/unused'],env:{OPENAI_API_KEY:'fixture'},db,canSpend:async()=>{called=true;return true;}});
+ assert.equal(result.reason,'budget_unavailable');assert.equal(called,false);
+});
