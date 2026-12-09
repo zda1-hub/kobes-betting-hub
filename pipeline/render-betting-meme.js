@@ -23,7 +23,7 @@ function overlaySvg(hook,punchline,dimensions={width:16,height:9}) {
   const bottomY=Math.min(1820-(bottom.length-1)*58,mediaTop+clipHeight+88);
   const top=lines.map((line,i)=>`<text x="540" y="${topY+53+i*lineHeight}" text-anchor="middle">${escapeXml(line)}</text>`).join('');
   const tail=bottom.map((line,i)=>`<text x="540" y="${bottomY+i*58}" text-anchor="middle">${escapeXml(line)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect x="60" y="${topY}" width="960" height="${boxHeight}" rx="18" fill="white"/><g fill="#111" font-family="sans-serif" font-size="54" font-weight="700">${top}</g><g fill="white" stroke="#111" stroke-width="5" paint-order="stroke" font-family="sans-serif" font-size="48" font-weight="700">${tail}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><g fill="white" stroke="#111" stroke-width="5" paint-order="stroke" font-family="sans-serif" font-size="54" font-weight="700">${top}</g><g fill="white" stroke="#111" stroke-width="5" paint-order="stroke" font-family="sans-serif" font-size="48" font-weight="700">${tail}</g></svg>`;
 }
 async function renderBettingMeme({inputPath,outputPath,hook,punchline=''}) {
   if (!path.isAbsolute(inputPath||'') || !path.isAbsolute(outputPath||'') || path.resolve(inputPath)===path.resolve(outputPath)) throw new Error('Distinct absolute paths required');
