@@ -359,3 +359,10 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .attention-note>strong{color:#ffd3ae}
 .attention-item{min-width:0;margin-top:10px;padding-top:10px;border-top:1px solid #986879}
 .attention-item strong{font-size:13px}.attention-item p{margin:4px 0 0;overflow-wrap:anywhere}
+
+/* Desk monitors show the same observed status as the inspector. They are
+   decorative duplicates; the complete receipt remains readable below. */
+.floor-world .worker-console{display:flex;flex-direction:column;align-items:stretch;gap:4px;overflow:hidden;padding:8px 7px;text-align:left}
+.floor-world .worker-console .console-name{font-size:8px;line-height:1;letter-spacing:.12em;text-transform:uppercase;color:var(--worker-accent)}
+.floor-world .worker-console .console-status{font-size:10px;line-height:1.15;color:#fff;overflow-wrap:anywhere}
+.floor-world .worker-console .console-detail{display:-webkit-box;min-width:0;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-size:7px;line-height:1.2;color:#e7d4f5;overflow-wrap:anywhere}
