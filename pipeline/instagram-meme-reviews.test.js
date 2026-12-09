@@ -12,18 +12,25 @@ test('only a recent verified Meta source with actual video availability is revie
   assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],mediaAvailable:false}]}}]}),draft.sourceId,draft.permalink),false);
   assert.equal(await qualifiedSource(async()=>({rows:[]}),draft.sourceId,draft.permalink),false);
 });
-test('private review sends exact attached video once and records the receipt', async()=>{
-  let claims=0,sends=0;
-  const query=async(sql)=>{
+test('approval stays disabled until the exact delivered attachment is fingerprinted and committed', async()=>{
+  let claims=0,sends=0,recorded,edited; const delivered=Buffer.from('Discord delivered bytes');
+  const query=async(sql,args)=>{
     if(sql.startsWith('SELECT report')) return {rows:[{report}]};
     if(sql.startsWith('INSERT INTO instagram_meme_reviews')) return {rows:++claims===1?[{source_id:draft.sourceId}]:[]};
+    if(sql.includes("SET digest=$2")){recorded=args;return {rows:[{source_id:draft.sourceId}]};}
     return {rows:[]};
   };
-  const channel={id:'123456789012345678',send:async payload=>{sends++;assert.deepEqual(payload.files[0].attachment,draft.video);return {id:'987654321098765432'};}};
-  const options={draft,channel,query,submittedBy:'111111111111111111'};
+  const channel={id:'123456789012345678',send:async payload=>{sends++;assert.deepEqual(payload.files[0].attachment,draft.video);assert.ok(payload.components[0].components.every(b=>b.disabled));return {id:'987654321098765432',attachments:new Map([['x',{name:'instagram-meme.mp4',size:delivered.length,url:'https://cdn.discordapp.com/attachments/123456789012345678/987654321098765432/instagram-meme.mp4?test=1'}]]),edit:async p=>{assert.ok(recorded);edited=p;}};}};
+  const options={draft,channel,query,submittedBy:'111111111111111111',fetchImpl:async()=>new Response(delivered)};
   assert.equal((await sendMemeReview(options)).status,'pending');
-  assert.equal((await sendMemeReview(options)).status,'duplicate');
-  assert.equal(sends,1);
+  const actual=require('./instagram-meme-reviews').reviewDigest({...draft,video:delivered}).digest;
+  assert.equal(recorded[1],actual);assert.ok(edited.components[0].components.every(b=>!b.disabled));assert.ok(edited.components[0].components[0].custom_id.endsWith(actual));
+  assert.equal((await sendMemeReview(options)).status,'duplicate');assert.equal(sends,1);
+});
+test('unavailable delivered attachment never enables approval',async()=>{
+  let failed=false,edited=false;const query=async(sql)=>{if(sql.startsWith('SELECT report'))return {rows:[{report}]};if(sql.startsWith('INSERT'))return {rows:[{source_id:draft.sourceId}]};if(sql.includes("SET status='failed'"))failed=true;return {rows:[]};};
+  const channel={id:'123456789012345678',send:async payload=>({id:'987654321098765432',attachments:new Map(),edit:async()=>{edited=true;}})};
+  await assert.rejects(()=>sendMemeReview({draft,channel,query,submittedBy:'111111111111111111'}));assert.equal(failed,true);assert.equal(edited,false);
 });
 test('decision is conditional on exact source, digest, channel, message and pending state', async()=>{
   let sqlSeen='',argsSeen;
