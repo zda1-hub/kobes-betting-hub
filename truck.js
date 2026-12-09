@@ -14,6 +14,15 @@
       if(meter) meter.setAttribute('aria-valuenow',String(Math.min(200,spot)));
       const fill=document.querySelector('[data-progress-fill]');
       if(fill) fill.style.width=`${Math.min(100,spot/200*100)}%`;
+      const paidContainer=document.querySelector('[data-paid-names]');
+      if(paidContainer) {
+        const names=Array.isArray(data.paidNames) ? data.paidNames : [];
+        if(names.length===spot && spot>0) paidContainer.replaceChildren(...names.map(name=>{
+          const span=document.createElement('span');span.textContent=name;return span;
+        }));
+        else if(spot===0) paidContainer.replaceChildren(Object.assign(document.createElement('span'),{className:'truck-empty',textContent:'No paid VIP names yet'}));
+        else paidContainer.replaceChildren(Object.assign(document.createElement('span'),{className:'truck-empty',textContent:'Names temporarily unavailable'}));
+      }
       for(const tier of ['Hood Club','Door Squad','Road Crew','Rider']) {
         const container=document.querySelector(`[data-tier="${tier}"]`);
         if(!container) continue;

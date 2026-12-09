@@ -136,6 +136,11 @@ async function handle(request, env) {
     if (!enabled(env)) return json({ spot:0, rows:[] });
     await schema(env.DB);
     const data = await snapshot(env.DB);
+    const paid = await paidVipRows(env.DB);
+    // Progress counts active paid Stripe customers; public names mirror that
+    // verified set. Referral tier names remain a separate earned list.
+    data.paidNames = paid.map(row => row.name);
+    data.verifiedAt = (await state(env.DB))?.updated_at || null;
     const origin=request.headers.get('origin');
     const headers={'content-type':'application/json','cache-control':'public, max-age=300','vary':'Origin'};
     if (['https://kobesbettinghub.com','https://www.kobesbettinghub.com'].includes(origin)) headers['access-control-allow-origin']=origin;
