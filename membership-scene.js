@@ -1,9 +1,7 @@
 (() => {
   const home = document.body.classList.contains('home-page');
-  const toolsCopy = home ? 'Expert plays with odds · Detailed writeups · VIP community' : 'Expert plays with odds · Detailed writeups · Arbitrage tools';
-  const includedMarkup = home
-    ? '<p>Expert picks, Kobe’s research and detailed writeups, sport-specific channels, NFL and MLB injury reports, educational resources and the VIP community.</p>'
-    : '<p>Expert picks, Kobe’s research and detailed writeups, arbitrage software, sport-specific channels, NFL and MLB injury reports, educational resources and the VIP community.</p><p>Arbitrage depends on live odds, accepted stakes and matching settlement rules. No outcome or profit is guaranteed.</p>';
+  const toolsCopy = 'Expert plays with odds · Detailed writeups · VIP community';
+  const includedMarkup = '<p>Expert picks, Kobe’s research and detailed writeups, sport-specific channels, NFL and MLB injury reports, educational resources and the VIP community.</p>';
   const main = document.querySelector('main');
   if (!main || (!home && !document.body.hasAttribute('data-membership-route'))) return;
   const card = home ? main.querySelector('.membership-card-promo') : document.createElement('a');

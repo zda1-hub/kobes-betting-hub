@@ -626,7 +626,7 @@ function vipTrialEmailLines(campaign) {
   url.searchParams.set('utm_content', 'vip_trial');
   return [
     'Want the full VIP board? Try Kobe’s Betting Hub free for 2 days.',
-    'Expert plays, detailed write-ups, Discord access and arbitrage tools in one membership.',
+    'Expert plays, detailed write-ups and Discord access in one membership.',
     `Start your 2-day VIP trial: ${url.href}`,
     '$0 today, then $32.99/month until canceled. Cancel before the trial ends to avoid the first charge.',
   ];
