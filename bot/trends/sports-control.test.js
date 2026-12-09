@@ -75,6 +75,8 @@ test('NBA fails closed after paid player-log access ends in Phoenix', async t =>
     now: new Date('2026-12-28T07:00:00Z') }), []);
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sports-expiry-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
+  assert.equal(await controls.isSportOn(root, 'nba', { env,
+    now: new Date('2026-12-15T07:00:00Z') }), false);
   await assert.rejects(controls.changeSport({ root, sport: 'nba', on: true,
     actorId: OWNER, guildOwnerId: OWNER,
     keyOptions: { env, now: new Date('2026-12-15T07:00:00Z') } }), /Provider access ended/);

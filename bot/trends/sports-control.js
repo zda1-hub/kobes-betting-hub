@@ -180,9 +180,9 @@ async function chooseAdminRole({ root, roleId, actorId, guildOwnerId }) {
   return { state, changed: true };
 }
 
-async function isSportOn(root, sport) {
+async function isSportOn(root, sport, options = {}) {
   const state = await read(root);
-  return state.sports[sport] === true;
+  return isEnabled(sport, state, options);
 }
 
 module.exports = { CATALOG, INITIAL, ACCESS_THROUGH_PT, phoenixDate, accessEnds,
