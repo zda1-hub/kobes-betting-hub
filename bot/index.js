@@ -127,6 +127,8 @@ const { alreadyPublishedTrend, generateTrendReport, markTrendPublished, reportEm
 const { enrichPacket } = require('../pipeline/enrich-pick');
 const { recoverHeldMonitoredXApprovals, runCollector } = require('../pipeline/collect-x');
 const { startNightly: startInstagramMemeDiscovery } = require('../pipeline/instagram-meme-nightly');
+const { sendMemeReview, decideMemeReview } = require('../pipeline/instagram-meme-reviews');
+const { parseMemeReviewButton } = require('./lib/instagram-meme-review');
 const { attachDiscordRestAudit, auditedFetch, recordDiscordPreResponseFailure } = require('../pipeline/api-client');
 const {
   auditConfigured,
@@ -3954,6 +3956,67 @@ async function registerCommandsOnStart() {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'meme-review') {
+    await interaction.deferReply({ flags:64 });
+    try {
+      if (interaction.guildId !== process.env.DISCORD_GUILD_ID || !calendarApproverIds.has(interaction.user.id))
+        throw new Error('Only Kobe or Zakai can submit a private Reel review.');
+      if (interaction.options.getBoolean('rights_confirmed', true) !== true)
+        throw new Error('Source video rights must be checked before review.');
+      const channel = await client.channels.fetch(socialPostApprovalChannelId, {force:true});
+      const vipRole = channel?.guild?.roles?.cache?.get(recapWorkflow.website_vip_role_id);
+      if (!channel?.isTextBased() || channel.guildId !== process.env.DISCORD_GUILD_ID ||
+          channel.permissionsFor(channel.guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel) ||
+          (vipRole && channel.permissionsFor(vipRole)?.has(PermissionFlagsBits.ViewChannel)))
+        throw new Error('Configured social approval channel is not private.');
+      const attachment = interaction.options.getAttachment('video',true);
+      const url = new URL(attachment.url);
+      if (url.protocol !== 'https:' || !['cdn.discordapp.com','media.discordapp.net'].includes(url.hostname) ||
+          attachment.contentType !== 'video/mp4' || attachment.size < 1 || attachment.size > 20 * 1024 * 1024)
+        throw new Error('Attach an MP4 under 20 MB from Discord.');
+      const response = await fetch(url, {redirect:'error',signal:AbortSignal.timeout(30000)});
+      if (!response.ok || Number(response.headers.get('content-length') || 0) > 20 * 1024 * 1024)
+        throw new Error('The attached video could not be fetched safely.');
+      const video = Buffer.from(await response.arrayBuffer());
+      if (!video.length || video.length > 20 * 1024 * 1024) throw new Error('The attached video exceeds 20 MB.');
+      const result = await sendMemeReview({ channel, query:auditQuery, submittedBy:interaction.user.id,
+        draft:{sourceId:interaction.options.getString('source_id',true),
+          permalink:interaction.options.getString('source_url',true),
+          caption:interaction.options.getString('caption',true),
+          scheduledAt:interaction.options.getString('scheduled_at',true),video} });
+      await interaction.editReply(result.status === 'duplicate'
+        ? 'This source already has a review receipt. No duplicate card was sent.'
+        : `Exact Reel sent for private review: https://discord.com/channels/${interaction.guildId}/${result.channelId}/${result.messageId}. No Instagram post was made.`);
+    } catch (error) {
+      await interaction.editReply(`Reel review held: ${error.message}. No Instagram post was made.`);
+    }
+    return;
+  }
+  if (interaction.isButton() && interaction.customId.startsWith('instagram-meme:')) {
+    await interaction.deferReply({ flags:64 });
+    try {
+      const action = parseMemeReviewButton(interaction.customId);
+      if (!action || interaction.guildId !== process.env.DISCORD_GUILD_ID ||
+          interaction.channelId !== socialPostApprovalChannelId || !calendarApproverIds.has(interaction.user.id) ||
+          interaction.message.author?.id !== client.user.id)
+        throw new Error('Only Kobe or Zakai can decide a private Reel review.');
+      const current = await interaction.channel.messages.fetch(interaction.message.id);
+      if (current.embeds?.[0]?.footer?.text !== `KBH Instagram meme ${action.sourceId} ${action.digest}` ||
+          !current.components.flatMap(row=>row.toJSON().components)
+            .some(button=>button.custom_id===interaction.customId && button.disabled!==true))
+        throw new Error('This review card is stale or already decided.');
+      const result = await decideMemeReview({ query:auditQuery, ...action,
+        channelId:interaction.channelId,messageId:current.id,actorId:interaction.user.id });
+      if (!result) throw new Error('This review was already decided or its receipt changed.');
+      await current.edit({components:current.components.map(row=>{
+        const data=row.toJSON(); return {...data,components:data.components.map(button=>({...button,disabled:true}))};
+      })});
+      await interaction.editReply(action.action==='approve'
+        ? 'Approval recorded for this exact video and caption. Instagram publishing is not connected yet; no Reel was posted.'
+        : 'Reel rejected. Nothing was scheduled or posted.');
+    } catch (error) { await interaction.editReply(`Reel decision held: ${error.message}.`); }
+    return;
+  }
   if (interaction.isChatInputCommand() && ['mytier','wallname','wallhide','wallshow','wallremove','truck-setup'].includes(interaction.commandName)) {
     await interaction.deferReply({flags:64});
     try {
