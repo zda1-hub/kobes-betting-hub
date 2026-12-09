@@ -15,9 +15,11 @@ export const WORKFLOWS = Object.freeze({
     ['held X calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE x_state='held'", null, true],
     ['held Instagram calendar items', "SELECT COUNT(*) AS count FROM calendar_posts WHERE ig_state='held'", null, true],
   ] },
-  distribution_review: { department: 'Daily Distribution', note: 'Counts include historical records; older Reels are not automatically eligible for backfill.', sources: [
+  distribution_review: { department: 'Daily Distribution', note: 'Counts include historical records; older Reels and Stories are not automatically eligible for backfill. Held items require review before any retry.', sources: [
     ['unpublished Reel deliveries', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published'"],
     ['unpublished Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published' AND last_error IS NOT NULL", null, true],
+    ['unpublished Free Pick Story deliveries', "SELECT COUNT(*) AS count FROM instagram_story_deliveries WHERE state <> 'published'"],
+    ['unpublished Free Pick Story deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_story_deliveries WHERE state <> 'published' AND last_error IS NOT NULL", null, true],
   ] },
   community_review: { department: 'Discord Community', note: 'Uncompleted claims need review; they do not establish whether a Discord message was sent. Do not automatically retry.', sources: [
     ['Discord truck posts recorded', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted'"],

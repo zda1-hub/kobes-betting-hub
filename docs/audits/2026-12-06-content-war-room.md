@@ -156,3 +156,11 @@ Production verification: PR #547 merged as `84331550def0a0fa80421c68237a9cf09c57
 - After: the existing owner-requested review counts truck posts recorded in the last 24 hours and flags Discord claims over 24 hours old that lack a completion receipt. A missing receipt does not establish whether a Discord message was sent; the receipt cautions against automatic retries. No message text, identifiers, or private details are included.
 - Files: `cloudflare/war-room-jobs.js` and `cloudflare/war-room-requests.test.mjs`. No Discord posting, approval, or scheduling logic changed.
 - Verification: 20 focused queue/review tests passed, including old and fresh claims, another platform, missing receipt ambiguity, and private-detail exclusion. Production verification remains pending deployment and an owner-requested review.
+
+### December 8 — Free Pick Story delivery review (local)
+
+- Request: extend a department workflow with real operational records and owner-facing escalation without changing public posting or the Instagram scan.
+- Before: Daily Distribution reviewed Free Pick Reel deliveries but omitted the separate Free Pick Story delivery table.
+- After: the existing read-only review also counts unpublished Free Pick Story delivery records and escalates records with stored errors. The receipt warns that historical records are not automatically eligible for backfill and held items require review before retry; no provider error text, identifiers, or media is included.
+- Files: `cloudflare/war-room-jobs.js` and `cloudflare/war-room-requests.test.mjs`. No posting, approval, scan, or scheduling logic changed.
+- Verification: 20 focused queue/review tests passed, including a held Story, a published Story, and error text exclusion. Production deployment and owner-requested verification are pending.
