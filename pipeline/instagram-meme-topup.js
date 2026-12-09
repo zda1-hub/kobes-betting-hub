@@ -5,7 +5,7 @@ const {prepareMeme}=require('./instagram-meme-prepare');
 const {nextDate,makeCanSpend}=require('./instagram-meme-batch');
 const {DEFAULT_SLOTS,utcForPhoenix}=require('./instagram-meme-slate');
 async function runMemeTopup({report,day,query,channel,submittedBy,env=process.env,prepare=prepareMeme}) {
- if(env.INSTAGRAM_MEME_TOPUP_DATE!==day || !Array.isArray(report?.candidates) || typeof query!=='function' || !channel || !/^\d{17,20}$/.test(submittedBy||'') || !env.OPENAI_API_KEY) throw new Error('Private meme top-up setup incomplete');
+ if(env.INSTAGRAM_MEME_TOPUP_DATE!==day || !Array.isArray(report?.candidates) || typeof query!=='function' || !channel || !/^\d{17,20}$/.test(submittedBy||'')) throw new Error('Private meme top-up setup incomplete');
  const tomorrow=nextDate(day);
  // Do not race or replace the ordinary preparation run.
  const priorRun=await query("SELECT status FROM instagram_meme_preparation_runs WHERE phoenix_date=$1",[day]);
