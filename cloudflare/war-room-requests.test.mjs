@@ -38,9 +38,11 @@ test('queue capacity is enforced without saving arbitrary request text',async()=
 test('production, Reel, and Discord reviews report only their actual source records',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
+ CREATE TABLE instagram_story_deliveries(state TEXT,last_error TEXT);
    CREATE TABLE posted_log(platform TEXT,status TEXT,posted_at TEXT,claimed_at TEXT);
    INSERT INTO calendar_posts VALUES ('2026-12-07T18:00:00.000Z','held','held');
    INSERT INTO instagram_reel_deliveries VALUES ('pending','provider error');
+   INSERT INTO instagram_story_deliveries VALUES ('held','private provider detail'),('published',NULL);
    INSERT INTO posted_log VALUES ('discord','posted','2026-12-07T18:00:00.000Z','2026-12-07T18:00:00.000Z'),('discord','skipped',NULL,'2026-12-07T18:00:00.000Z'),('x','posted','2026-12-07T18:00:00.000Z','2026-12-07T18:00:00.000Z');`);
  const types=['production_review','distribution_review','community_review'];
  for (let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`10000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
@@ -52,7 +54,9 @@ test('production, Reel, and Discord reviews report only their actual source reco
  assert.match(rows.find(row=>row.workflow==='production_review').summary,/held X calendar items: 1/);
  assert.match(rows.find(row=>row.workflow==='production_review').summary,/historical records; held items are not approval to publish/);
  assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/i);
- assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/older Reels are not automatically eligible for backfill/);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Free Pick Story deliveries with errors: 1/i);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Held items require review before any retry/);
+ assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/older Reels and Stories are not automatically eligible for backfill/);
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/posts recorded in the last 24 hours: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/provider error/);
@@ -132,6 +136,7 @@ test('stale delivery backlog escalates without exposing an address',async()=>{
 test('executive review executes thirteen fixed reviews and records each real result',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
+ CREATE TABLE instagram_story_deliveries(state TEXT,last_error TEXT);
  CREATE TABLE posted_log(platform TEXT,status TEXT,posted_at TEXT,claimed_at TEXT);
  CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT);
  CREATE TABLE trends_college_refresh_attempt(sport TEXT,game_date TEXT,attempted_at TEXT);
