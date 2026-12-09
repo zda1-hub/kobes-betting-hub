@@ -19,7 +19,7 @@ function planMemeSlate({candidates, day, alreadyPublishedIds=[], occupiedSlots=[
   const capacity = Math.max(0,Math.min(slots.length,4-existingDailyCount));
   const used = new Set(alreadyPublishedIds.map(String)), selected=[];
   const ranked = [...candidates].filter(row=>row && row.mediaAvailable === true && Number.isFinite(row.interactionsPerFollower) &&
-    Number.isFinite(row.viewsPerFollower) && Number.isSafeInteger(row.views) && row.views >= 150000 && /^\d{5,32}$/.test(String(row.sourceId || ''))).sort((a,b)=>b.interactionsPerFollower-a.interactionsPerFollower || b.viewsPerFollower-a.viewsPerFollower || b.views-a.views);
+    Number.isFinite(row.viewsPerFollower) && Number.isSafeInteger(row.views) && row.views >= 150000 && row.likes >= 10000 && row.comments >= 1000 && /^\d{5,32}$/.test(String(row.sourceId || ''))).sort((a,b)=>b.interactionsPerFollower-a.interactionsPerFollower || b.viewsPerFollower-a.viewsPerFollower || b.views-a.views);
   for (const row of ranked) {
     if (selected.length >= capacity) break;
     const id=String(row.sourceId); if (used.has(id)) continue;

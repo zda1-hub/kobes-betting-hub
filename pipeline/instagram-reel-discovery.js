@@ -26,7 +26,7 @@ function sourcePermalink(value) {
 }
 function rankMedia(account, media, observedAt) {
   if (!isCount(account.followers_count) || account.followers_count === 0 || !media || media.media_type !== 'VIDEO' ||
-      !isCount(media.view_count) || media.view_count < 150000 || !isCount(media.like_count) || !isCount(media.comments_count)) return null;
+      !isCount(media.view_count) || media.view_count < 150000 || !isCount(media.like_count) || media.like_count < 10000 || !isCount(media.comments_count) || media.comments_count < 1000) return null;
   const permalink = sourcePermalink(media.permalink);
   if (!NUMERIC_ID.test(String(media.id || '')) || !permalink || !Number.isFinite(Date.parse(media.timestamp))) return null;
   return {sourceAccount:account.username, sourceId:String(media.id), permalink, publishedAt:media.timestamp, observedAt,
@@ -62,6 +62,7 @@ async function discoverAccount({username, accountId, accessToken, version='v27.0
       if (!isCount(media.view_count)) { examined.missingViews++; continue; }
       if (media.view_count < 150000) { examined.belowThreshold++; continue; }
       if (!isCount(media.like_count) || !isCount(media.comments_count)) { examined.missingEngagement++; continue; }
+      if (media.like_count < 10000 || media.comments_count < 1000) { examined.belowThreshold++; continue; }
       const row = rankMedia({username,followers_count:followers},media,now.toISOString());
       if (!row) { examined.invalidReference++; continue; }
       if (!seen.has(row.sourceId)) {seen.add(row.sourceId); candidates.push(row);}
@@ -83,7 +84,7 @@ async function scanAccounts(options) {
     if (result.reason === 'meta_api_error' && [4,17,32,190,613,80004].includes(result.code)) stopReason='meta_auth_or_rate_limit';
   }
   const candidates = accounts.flatMap(a=>a.candidates).sort((a,b)=>b.interactionsPerFollower-a.interactionsPerFollower || b.viewsPerFollower-a.viewsPerFollower || b.views-a.views);
-  return {observedAt:(options.now || new Date()).toISOString(), ranking:'(likes + comments) / followers', minimumViews:150000,
+  return {observedAt:(options.now || new Date()).toISOString(), ranking:'(likes + comments) / followers', minimumViews:150000, minimumLikes:10000, minimumComments:1000,
     limitations:'Public metrics may be missing; view_count may combine Instagram and Facebook views. Saved and shared counts are unavailable via Business Discovery.',
     invalidAccounts:parsed.invalid, accounts:accounts.map(({candidates,...rest})=>({...rest,eligibleCount:candidates.length})), candidates};
 }

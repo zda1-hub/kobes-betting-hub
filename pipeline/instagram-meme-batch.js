@@ -15,7 +15,7 @@ async function runMemeBatch({report,day,query,channel,submittedBy,env=process.en
   const prior=await query('SELECT source_id FROM instagram_meme_reviews WHERE source_id = ANY($1::text[])',[ids]);
   if(!prior) throw new Error('Review database unavailable');
   const used=new Set(prior.rows.map(r=>r.source_id));
-  const candidates=report.candidates.filter(c=>c.mediaAvailable===true && c.views>=150000 && /^\d{5,32}$/.test(c.sourceId||'') && Number.isFinite(c.interactionsPerFollower) && !used.has(c.sourceId));
+  const candidates=report.candidates.filter(c=>c.mediaAvailable===true && c.views>=150000 && c.likes>=10000 && c.comments>=1000 && /^\d{5,32}$/.test(c.sourceId||'') && Number.isFinite(c.interactionsPerFollower) && !used.has(c.sourceId));
   // The scanner already sorts by actual interactions/followers. Twelve model
   // calls per Phoenix day is an additional cap, alongside the existing budget.
   const canSpend=async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<12);};
