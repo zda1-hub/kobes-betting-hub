@@ -178,15 +178,18 @@ function rankWindowOpen(now = new Date()) {
   // Publication receipts still prevent duplicate sheets after a successful run.
   return weekday === 'Tue' && hour >= 10;
 }
-async function updateTuesday({ client, guildId, vipIds, root, bdlKey, now = new Date() }) {
+async function updateTuesday({ client, guildId, vipIds, root, bdlKey,
+  sports = ['NBA', 'NFL'], now = new Date(),
+  ensureChannelsImpl = ensureChannels, refreshImpl = refresh,
+  publishSectionImpl = publishSection }) {
   if (!rankWindowOpen(now)) return { status: 'waiting' };
-  const channels = await ensureChannels(client, guildId, vipIds, root);
+  const channels = await ensureChannelsImpl(client, guildId, vipIds, root);
   const updatedAt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles',
     dateStyle: 'medium', timeStyle: 'short' }).format(now) + ' PT';
   const receipts = [];
-  for (const sport of ['NBA', 'NFL']) {
-    const { sheet } = await refresh({ root, sport, bdlKey, now });
-    for (const section of Object.keys(SECTIONS)) receipts.push(await publishSection({
+  for (const sport of sports) {
+    const { sheet } = await refreshImpl({ root, sport, bdlKey, now });
+    for (const section of Object.keys(SECTIONS)) receipts.push(await publishSectionImpl({
       root, sheet, section, channel: channels[sport][section], updatedAt,
       guildId, vipIds }));
   }

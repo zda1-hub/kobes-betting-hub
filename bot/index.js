@@ -1568,7 +1568,7 @@ async function publishScheduledTrends() {
 
 function startTrendsSchedule() {
   if (process.env.TRENDS_TEAM_RANKS_ENABLED === 'true' &&
-      process.env.DISCORD_GUILD_ID && process.env.BDL_NBA_API_KEY) {
+      process.env.DISCORD_GUILD_ID) {
     void ensureRankChannels(client, process.env.DISCORD_GUILD_ID, [...vipRoleIds()], reviewQueueRoot)
       .then(channels => console.log('VIP rank channels verified:', JSON.stringify(
         Object.fromEntries(Object.entries(channels).map(([sport, sections]) =>
@@ -1581,9 +1581,14 @@ function startTrendsSchedule() {
       if (rankRefreshInFlight || Date.now() - lastRankAttemptAt < 10 * 60_000) return;
       lastRankAttemptAt = Date.now();
       rankRefreshInFlight = true;
+      // NBA player box scores require BALLDONTLIE ALL-STAR access. Keep NFL
+      // rank updates running when that access ends; never refresh stale NBA
+      // sheets from an unsupported public feed.
+      const sports = sportsControl.accessEnds('nba') || !process.env.BDL_NBA_API_KEY
+        ? ['NFL'] : ['NBA', 'NFL'];
       void updateTeamRanks({ client,
         guildId: process.env.DISCORD_GUILD_ID, vipIds: [...vipRoleIds()],
-        root: reviewQueueRoot, bdlKey: process.env.BDL_NBA_API_KEY })
+        root: reviewQueueRoot, bdlKey: process.env.BDL_NBA_API_KEY, sports })
         .catch(error => console.error('Tuesday team ranks held:', error.message))
         .finally(() => { rankRefreshInFlight = false; });
     };
@@ -1775,6 +1780,10 @@ async function runPrivateTrendsV2TestOnStart() {
     throw new Error('Trends v2 TEST destination is not verified private');
   const controls = await sportsControl.read(reviewQueueRoot);
   for (const sport of ['NBA', 'NFL']) {
+    if (sportsControl.accessEnds(sport.toLowerCase())) {
+      console.warn(`${sport} private TEST held: provider access ended.`);
+      continue;
+    }
     try {
       const report = await prepareDailyFeed({ sport, root: reviewQueueRoot,
         oddsKey: process.env.ODDS_API_KEY, bdlKey: process.env.BDL_NBA_API_KEY,
@@ -1793,6 +1802,10 @@ async function runPrivateTrendsV2TestOnStart() {
 async function runRankPreflightOnStart() {
   if (process.env.TRENDS_RANK_PREFLIGHT_ON_START !== 'true') return;
   for (const sport of ['NBA', 'NFL']) {
+    if (sport === 'NBA' && sportsControl.accessEnds('nba')) {
+      console.warn('NBA rank preflight held: provider access ended.');
+      continue;
+    }
     try {
       const { sheet } = await rankSnapshot.refresh({ root: reviewQueueRoot,
         sport, bdlKey: process.env.BDL_NBA_API_KEY });
@@ -3643,6 +3656,9 @@ function boardBlocks(board, sport) {
 }
 
 async function deliverPropFlowResult(interaction, state, line) {
+  if (!sportsControl.isEnabled(state.league?.toLowerCase(),
+    await sportsControl.read(reviewQueueRoot), await sportsKeyOptions()))
+    throw new Error('This sport’s data access ended. Run /prop again.');
   if (!Number.isFinite(line) || line < 0 || !state.lines?.some(row => row.value === String(line)))
     throw new Error('Custom line is not currently quoted for this player. Choose a listed line.');
   let content;
@@ -4156,6 +4172,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (state.channelId !== interaction.channelId) {
       await interaction.reply({ flags: 64, content: 'Open this search in its original channel.' }); return;
     }
+    if (state.sport && !sportsControl.isEnabled(state.sport.toLowerCase(),
+      await sportsControl.read(reviewQueueRoot), await sportsKeyOptions())) {
+      bulkPanel.sessions.delete(id);
+      await interaction.reply({ flags: 64,
+        content: 'This sport’s data access ended. Run /prop again.' });
+      return;
+    }
     if (action === 'line') {
       await interaction.update({ content: 'Checking available quoted alt lines…', components: [] });
       await bulkPanel.loadLineChoices(state, { root: reviewQueueRoot,
@@ -4308,6 +4331,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
       await interaction.update({ content: 'Loading the next step…', components: [] });
       if (action === 'league') {
+        if (!sportsControl.isEnabled(selected?.toLowerCase(),
+          await sportsControl.read(reviewQueueRoot), await sportsKeyOptions()))
+          throw new Error('This sport’s data access ended. Run /prop again.');
         state.league = selected;
         await propFlow.loadTeams(state, { oddsKey: process.env.ODDS_API_KEY,
           bdlKey: process.env.BDL_NBA_API_KEY });
