@@ -643,3 +643,32 @@ test('owner-corrected account does not reuse legacy credentials', async () => {
   assert.equal((await connected(env)).result.status, 200);
   assert.equal(env.DB.sql.prepare('SELECT target FROM instagram_connections_v2').get().target, 'kobebettinghub');
 });
+
+test('private meme publishing requires the dedicated secret and accepts only the approved channel attachment path', async () => {
+  const env=environment(); env.INSTAGRAM_REELS_ENABLED='true';
+  env.INSTAGRAM_MEME_PUBLISH_SECRET='dedicated-meme-fixture-secret-1234567890';
+  env.INSTAGRAM_MEME_APPROVAL_CHANNEL_ID='123456789012345678';
+  await connected(env);
+  const payload={sourceId:'123456789',digest:'0123456789abcdef',channelId:env.INSTAGRAM_MEME_APPROVAL_CHANNEL_ID,caption:'A caption',videoUrl:'https://cdn.discordapp.com/attachments/123456789012345678/987654321098765432/instagram-meme.mp4?signature=fixture'};
+  const make=(key,body)=>new Request(`${ORIGIN}/internal/instagram/approved-meme`,{method:'POST',headers:{authorization:`Bearer ${key}`,'content-type':'application/json'},body:JSON.stringify(body)});
+  let writes=0;
+  const provider=async(url,init)=>{const path=new URL(url).pathname;if(init.method==='POST'){writes++;return Response.json({id:writes===1?'111111111':'222222222'});}return Response.json({status_code:'FINISHED'});};
+  assert.equal((await handle(make(secret,payload),env,provider)).status,401);
+  assert.equal((await handle(make(env.INSTAGRAM_MEME_PUBLISH_SECRET,{...payload,videoUrl:'https://example.com/a.mp4'}),env,provider)).status,400);
+  assert.equal((await handle(make(env.INSTAGRAM_MEME_PUBLISH_SECRET,{...payload,videoUrl:'https://cdn.discordapp.com/attachments/123456789012345679/987654321098765432/instagram-meme.mp4'}),env,provider)).status,400);
+  const first=await (await handle(make(env.INSTAGRAM_MEME_PUBLISH_SECRET,payload),env,provider)).json();
+  assert.deepEqual(first,{status:'published',mediaId:'222222222'});
+  const second=await (await handle(make(env.INSTAGRAM_MEME_PUBLISH_SECRET,payload),env,provider)).json();
+  assert.deepEqual(second,first); assert.equal(writes,2);
+  assert.equal((await handle(make(env.INSTAGRAM_MEME_PUBLISH_SECRET,{...payload,digest:'fedcba9876543210'}),env,provider)).status,409);
+});
+
+test('ambiguous meme publish remains held and is never retried', async () => {
+  const env=environment(); env.INSTAGRAM_REELS_ENABLED='true';env.INSTAGRAM_MEME_PUBLISH_SECRET='dedicated-meme-fixture-secret-1234567890';env.INSTAGRAM_MEME_APPROVAL_CHANNEL_ID='123456789012345678';await connected(env);
+  const payload={sourceId:'123456789',digest:'0123456789abcdef',channelId:env.INSTAGRAM_MEME_APPROVAL_CHANNEL_ID,caption:'A caption',videoUrl:'https://cdn.discordapp.com/attachments/123456789012345678/987654321098765432/instagram-meme.mp4?signature=fixture'};
+  const req=()=>new Request(`${ORIGIN}/internal/instagram/approved-meme`,{method:'POST',headers:{authorization:`Bearer ${env.INSTAGRAM_MEME_PUBLISH_SECRET}`},body:JSON.stringify(payload)});
+  let publishes=0;
+  const provider=async(url,init)=>{if(init.method==='POST'&&new URL(url).pathname.endsWith('/media_publish')){publishes++;throw new Error('timeout');}if(init.method==='POST')return Response.json({id:'111111111'});return Response.json({status_code:'FINISHED'});};
+  assert.equal((await (await handle(req(),env,provider)).json()).status,'held');
+  assert.equal((await (await handle(req(),env,provider)).json()).status,'held');assert.equal(publishes,1);
+});
