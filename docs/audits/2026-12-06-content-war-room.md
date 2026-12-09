@@ -140,3 +140,11 @@ Affected: `cloudflare/war-room-jobs.js`, `cloudflare/war-room-jobs.test.mjs`, an
 Release preparation: after rebasing onto `c020374`, the full repository suite passed (1,339 passed, 11 skipped, 0 failed), the site build passed, and the publisher Worker dry-run passed against the production configuration. Publisher production was version `15e9e797-75ae-42a8-8a80-cdbd9a63aa25` when checked; the actual deployment is pending coordination with the concurrent site release.
 
 Production verification: PR #547 merged as `84331550def0a0fa80421c68237a9cf09c575513` and publisher Worker `feb1a0af-b8d2-40b2-8cab-a8dcee781943` deployed with its existing five-minute schedule. Health returned HTTP 200. The signed-in owner-requested Sports Intelligence review produced event `dcb1a084-8626-4ae3-b358-05f9d284be1f`, visible on the live War Room and independently confirmed in D1 as completed at 2026-12-09 04:47:55 UTC: two attempts, two completed refreshes, zero attempts without completion, and zero active provider cooldowns. These are aggregate observations at that time; they do not establish the rest of the proposed department as operational.
+
+### December 8 — Customer Experience delivery retry visibility (local)
+
+- Request: make department reviews reflect useful real operational activity without messaging customers or changing delivery schedules.
+- Before: the Customer Experience review counted pending Free Pick emails and provider acceptances, but did not identify pending items with earlier attempts; acceptance could be mistaken for confirmed inbox delivery.
+- After: the existing read-only review also counts pending outbox rows with previous attempts. Its receipt states that provider acceptance does not confirm inbox delivery and that previously attempted items may be awaiting retry. It does not infer failure or expose recipient details. The existing over-24-hour backlog escalation remains unchanged.
+- Files: `cloudflare/war-room-jobs.js` and `cloudflare/war-room-requests.test.mjs`. No email delivery, approval, or scheduling logic changed.
+- Verification: 19 focused queue and review tests passed locally, including retry count, delivery caveat, and address exclusion. Production verification remains pending deployment and an owner-requested review.

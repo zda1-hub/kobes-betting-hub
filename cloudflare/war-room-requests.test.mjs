@@ -96,20 +96,20 @@ test('allowlist migration preserves queued and completed requests and their leas
 
 test('customer experience review reports delivery aggregates and never email addresses',async()=>{
  const DB=await setup();
- DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT,provider_message_id TEXT);
- INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-07T18:00:00.000Z'),('sent','other@example.com','2026-12-07T18:00:00.000Z');
+ DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT,attempts INTEGER DEFAULT 0); CREATE TABLE free_pick_email_receipts(accepted_at TEXT,provider_message_id TEXT);
+ INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-07T18:00:00.000Z',1),('sent','other@example.com','2026-12-07T18:00:00.000Z',1);
  INSERT INTO free_pick_email_receipts VALUES ('2026-12-07T18:00:00.000Z','private-provider-id');`);
  assert.equal((await enqueueWarRoomRequest(DB,{requestId:'30000000-0000-4000-8000-000000000000',workflow:'experience_review'})).status,'queued');
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
  const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
- assert.equal(row.status,'completed'); assert.match(row.summary,/awaiting delivery: 1/); assert.match(row.summary,/accepted in the last 24 hours: 1/);
+ assert.equal(row.status,'completed'); assert.match(row.summary,/awaiting delivery: 1/); assert.match(row.summary,/accepted in the last 24 hours: 1/); assert.match(row.summary,/previous delivery attempt: 1/); assert.match(row.summary,/does not confirm inbox delivery/);
  assert.doesNotMatch(row.summary,/example.com|private-provider/); DB.db.close();
 });
 
 test('stale delivery backlog escalates without exposing an address',async()=>{
  const DB=await setup();
- DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT); CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
- INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-05T18:00:00.000Z');`);
+ DB.db.exec(`CREATE TABLE free_pick_email_outbox(status TEXT,email TEXT,created_at TEXT,attempts INTEGER DEFAULT 0); CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
+ INSERT INTO free_pick_email_outbox VALUES ('pending','private@example.com','2026-12-05T18:00:00.000Z',1);`);
  await enqueueWarRoomRequest(DB,{requestId:'40000000-0000-4000-8000-000000000000',workflow:'experience_review'});
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
  const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
@@ -126,7 +126,7 @@ test('executive review executes thirteen fixed reviews and records each real res
  CREATE TABLE trends_college_refresh(sport TEXT,game_date TEXT,checked_at TEXT);
  CREATE TABLE trends_college_cooldown(sport TEXT,observed_at TEXT,until_at TEXT);
  CREATE TABLE wall_abuse_flags(created_at TEXT);
- CREATE TABLE free_pick_email_outbox(status TEXT,created_at TEXT);
+ CREATE TABLE free_pick_email_outbox(status TEXT,created_at TEXT,attempts INTEGER DEFAULT 0);
  CREATE TABLE free_pick_email_receipts(accepted_at TEXT);
  CREATE TABLE free_pick_gate_events(event TEXT,occurred_at TEXT,source TEXT);
  INSERT INTO approved_posts VALUES ('approved');`);

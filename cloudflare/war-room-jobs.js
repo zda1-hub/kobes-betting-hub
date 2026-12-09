@@ -44,8 +44,9 @@ export const WORKFLOWS = Object.freeze({
     ['recorded Free Pick form view events (not unique people)', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='form_view' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
     ['recorded successful Free Pick form submissions (not paid memberships)', "SELECT COUNT(*) AS count FROM free_pick_gate_events WHERE event='submit_success' AND occurred_at >= ? AND occurred_at <= ?", 'window'],
   ] },
-  experience_review: { department: 'Customer Experience', sources: [
+  experience_review: { department: 'Customer Experience', note: 'Provider acceptance does not confirm inbox delivery; a pending item with a prior attempt may be awaiting a retry.', sources: [
     ['Free Pick emails awaiting delivery', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending')"],
+    ['Pending Free Pick emails with a previous delivery attempt', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status = 'pending' AND attempts > 0"],
     ['Free Pick emails accepted in the last 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_receipts WHERE accepted_at >= ? AND accepted_at <= ?", 'window'],
     ['Free Pick emails awaiting delivery for over 24 hours', "SELECT COUNT(*) AS count FROM free_pick_email_outbox WHERE status IN ('pending','sending') AND created_at < ?", 'beforeWindow', true],
   ] },
