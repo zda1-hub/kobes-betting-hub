@@ -16,9 +16,9 @@ async function runMemeBatch({report,day,query,channel,submittedBy,env=process.en
   if(!prior) throw new Error('Review database unavailable');
   const used=new Set(prior.rows.map(r=>r.source_id));
   const candidates=report.candidates.filter(c=>c.mediaAvailable===true && c.views>=150000 && /^\d{5,32}$/.test(c.sourceId||'') && Number.isFinite(c.interactionsPerFollower) && !used.has(c.sourceId));
-  // The scanner already sorts by actual interactions/followers. Four model
+  // The scanner already sorts by actual interactions/followers. Eight model
   // calls per Phoenix day is an additional cap, alongside the existing budget.
-  const canSpend=async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<4);};
+  const canSpend=async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<8);};
   for(const candidate of candidates){
    const ready=outcomes.filter(x=>x.status==='pending').length;
    if(ready>=4 || outcomes.length>=20)break;
