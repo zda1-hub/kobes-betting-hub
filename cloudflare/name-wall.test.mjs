@@ -124,3 +124,17 @@ test('paid VIP display name is visible by default and wallhide remains effective
   assert.deepEqual(hidden.wallNames,['member #1']);
   db.close();
 });
+test('public truck wall shows every current paid VIP, hiding opted-out names',async()=>{
+  const db=database();const current=new Date().toISOString();
+  await db.prepare('INSERT INTO name_wall_state VALUES(1,?,?,?)').bind(start,2,current).run();
+  await db.prepare('INSERT INTO wall_paid_vips VALUES(?,?,?,?,?)').bind('cus_a','123456789012345678','Discord VIP',current,current).run();
+  await db.prepare('INSERT INTO wall_paid_vips VALUES(?,?,?,?,?)').bind('cus_b','999999999999999999','Hidden VIP',current,current).run();
+  await db.prepare('INSERT INTO name_wall_optout VALUES(?)').bind('999999999999999999').run();
+  const response=await handle(new Request('https://example.test/api/truck/wall'),{DB:db,NAME_WALL_ENABLED:'true'});
+  const body=await response.json();
+  assert.equal(body.spot,2);
+  assert.deepEqual(body.paidNames,['member #2','Discord VIP']);
+  assert.deepEqual(body.rows,[]);
+  assert.equal(JSON.stringify(body).includes('Hidden VIP'),false);
+  db.close();
+});
