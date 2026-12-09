@@ -38,10 +38,10 @@ test('queue capacity is enforced without saving arbitrary request text',async()=
 test('production, Reel, and Discord reviews report only their actual source records',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
-   CREATE TABLE posted_log(platform TEXT,status TEXT);
+   CREATE TABLE posted_log(platform TEXT,status TEXT,posted_at TEXT,claimed_at TEXT);
    INSERT INTO calendar_posts VALUES ('2026-12-07T18:00:00.000Z','held','held');
    INSERT INTO instagram_reel_deliveries VALUES ('pending','provider error');
-   INSERT INTO posted_log VALUES ('discord','posted'),('discord','skipped'),('x','posted');`);
+   INSERT INTO posted_log VALUES ('discord','posted','2026-12-07T18:00:00.000Z','2026-12-07T18:00:00.000Z'),('discord','skipped',NULL,'2026-12-07T18:00:00.000Z'),('x','posted','2026-12-07T18:00:00.000Z','2026-12-07T18:00:00.000Z');`);
  const types=['production_review','distribution_review','community_review'];
  for (let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`10000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
  await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
@@ -54,8 +54,20 @@ test('production, Reel, and Discord reviews report only their actual source reco
  assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/Reel deliveries with errors: 1/i);
  assert.match(rows.find(row=>row.workflow==='distribution_review').summary,/older Reels are not automatically eligible for backfill/);
  assert.match(rows.find(row=>row.workflow==='community_review').summary,/Discord truck posts skipped: 1/);
+ assert.match(rows.find(row=>row.workflow==='community_review').summary,/posts recorded in the last 24 hours: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/provider error/);
  DB.db.close();
+});
+test('Discord community review escalates old uncompleted claims without guessing delivery',async()=>{
+ const DB=await setup();
+ DB.db.exec(`CREATE TABLE posted_log(platform TEXT,status TEXT,posted_at TEXT,claimed_at TEXT,detail TEXT);
+ INSERT INTO posted_log VALUES ('discord','claimed',NULL,'2026-12-05T18:00:00.000Z','private text'),('discord','claimed',NULL,'2026-12-07T18:30:00.000Z','private text'),('x','claimed',NULL,'2026-12-05T18:00:00.000Z','private text');`);
+ await enqueueWarRoomRequest(DB,{requestId:'11000000-0000-4000-8000-000000000000',workflow:'community_review'});
+ await runWarRoomRequests({DB},Date.parse('2026-12-07T19:00:00Z'));
+ const row=DB.db.prepare('SELECT status,summary FROM war_room_requests').get();
+ assert.equal(row.status,'blocked'); assert.match(row.summary,/completion receipt for over 24 hours: 1/);
+ assert.match(row.summary,/Owner attention: Discord truck claims/); assert.match(row.summary,/do not establish whether a Discord message was sent/);
+ assert.match(row.summary,/Do not automatically retry/); assert.doesNotMatch(row.summary,/private text/); DB.db.close();
 });
 test('new department checks use aggregate observed data without exposing sensitive records',async()=>{
  const DB=await setup();
@@ -120,7 +132,7 @@ test('stale delivery backlog escalates without exposing an address',async()=>{
 test('executive review executes thirteen fixed reviews and records each real result',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
- CREATE TABLE posted_log(platform TEXT,status TEXT);
+ CREATE TABLE posted_log(platform TEXT,status TEXT,posted_at TEXT,claimed_at TEXT);
  CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT);
  CREATE TABLE trends_college_refresh_attempt(sport TEXT,game_date TEXT,attempted_at TEXT);
  CREATE TABLE trends_college_refresh(sport TEXT,game_date TEXT,checked_at TEXT);

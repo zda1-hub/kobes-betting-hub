@@ -19,9 +19,11 @@ export const WORKFLOWS = Object.freeze({
     ['unpublished Reel deliveries', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published'"],
     ['unpublished Reel deliveries with errors', "SELECT COUNT(*) AS count FROM instagram_reel_deliveries WHERE state <> 'published' AND last_error IS NOT NULL", null, true],
   ] },
-  community_review: { department: 'Discord Community', sources: [
+  community_review: { department: 'Discord Community', note: 'Uncompleted claims need review; they do not establish whether a Discord message was sent. Do not automatically retry.', sources: [
     ['Discord truck posts recorded', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted'"],
     ['Discord truck posts skipped', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='skipped'"],
+    ['Discord truck posts recorded in the last 24 hours', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='posted' AND posted_at >= ? AND posted_at <= ?", 'window'],
+    ['Discord truck claims without a completion receipt for over 24 hours', "SELECT COUNT(*) AS count FROM posted_log WHERE platform='discord' AND status='claimed' AND claimed_at < ?", 'beforeWindow', true],
   ] },
   technology_review: { department: 'Technology', sources: [
     ['X API calls in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE occurred_at >= ? AND occurred_at <= ?", 'window'],

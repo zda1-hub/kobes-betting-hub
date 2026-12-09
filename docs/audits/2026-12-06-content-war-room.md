@@ -148,3 +148,11 @@ Production verification: PR #547 merged as `84331550def0a0fa80421c68237a9cf09c57
 - After: the existing read-only review also counts pending outbox rows with previous attempts. Its receipt states that provider acceptance does not confirm inbox delivery and that previously attempted items may be awaiting retry. It does not infer failure or expose recipient details. The existing over-24-hour backlog escalation remains unchanged.
 - Files: `cloudflare/war-room-jobs.js` and `cloudflare/war-room-requests.test.mjs`. No email delivery, approval, or scheduling logic changed.
 - Verification: 19 focused queue and review tests passed locally, including retry count, delivery caveat, and address exclusion. Production verification remains pending deployment and an owner-requested review.
+
+### December 8 — Discord Community receipt reconciliation (local)
+
+- Request: extend a real department review with useful activity and owner-facing escalation, without messaging or changing publishing.
+- Before: the Discord Community review counted lifetime recorded and skipped truck posts, but could not distinguish recent recorded activity or flag an old claimed post without a completion receipt.
+- After: the existing owner-requested review counts truck posts recorded in the last 24 hours and flags Discord claims over 24 hours old that lack a completion receipt. A missing receipt does not establish whether a Discord message was sent; the receipt cautions against automatic retries. No message text, identifiers, or private details are included.
+- Files: `cloudflare/war-room-jobs.js` and `cloudflare/war-room-requests.test.mjs`. No Discord posting, approval, or scheduling logic changed.
+- Verification: 20 focused queue/review tests passed, including old and fresh claims, another platform, missing receipt ambiguity, and private-detail exclusion. Production verification remains pending deployment and an owner-requested review.
