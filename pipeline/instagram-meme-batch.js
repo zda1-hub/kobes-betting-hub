@@ -6,7 +6,7 @@ const {DEFAULT_SLOTS,utcForPhoenix}=require('./instagram-meme-slate');
 function nextDate(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('Invalid scan date');const d=new Date(`${day}T00:00:00Z`);if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==day)throw new Error('Invalid scan date');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
 function makeCanSpend(query){return async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<12);};}
 async function runMemeBatch({report,day,query,channel,submittedBy,env=process.env,prepare=prepareMeme}){
- if(!Array.isArray(report?.candidates)||typeof query!=='function'||!channel||!/^\d{17,20}$/.test(submittedBy||'')||!env.OPENAI_API_KEY)throw new Error('Private meme batch setup incomplete');
+ if(!Array.isArray(report?.candidates)||typeof query!=='function'||!channel||!/^\d{17,20}$/.test(submittedBy||''))throw new Error('Private meme batch setup incomplete');
  const tomorrow=nextDate(day);
  const claim=await query("INSERT INTO instagram_meme_preparation_runs (phoenix_date,status) VALUES ($1,'running') ON CONFLICT (phoenix_date) DO NOTHING RETURNING phoenix_date",[day]);
  if(!claim?.rows?.length)return {status:'already_attempted',day};
