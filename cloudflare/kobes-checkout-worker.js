@@ -1424,7 +1424,6 @@ function vipOnboardingMessage() {
     'Start here: <#1555363949606604971>',
     'Expert picks: <#1539055850075852911>',
     'Full write-ups: <#1551023719114080366>',
-    'Arbitrage: <#1552408437999009983>',
     'VIP updates: <#1550229310877601913>',
     '',
     'These channels are included with your membership. If one does not appear, reopen Discord or contact support@kobesbettinghub.com.',
