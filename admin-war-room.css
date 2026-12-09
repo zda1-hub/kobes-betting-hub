@@ -366,3 +366,13 @@ h1{font-size:clamp(32px,4.5vw,64px);line-height:1.03;letter-spacing:-.055em;marg
 .floor-world .worker-console .console-name{font-size:8px;line-height:1;letter-spacing:.12em;text-transform:uppercase;color:var(--worker-accent)}
 .floor-world .worker-console .console-status{font-size:10px;line-height:1.15;color:#fff;overflow-wrap:anywhere}
 .floor-world .worker-console .console-detail{display:-webkit-box;min-width:0;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-size:7px;line-height:1.2;color:#e7d4f5;overflow-wrap:anywhere}
+
+/* Dimensional station details echo the supplied neon room without implying
+   activity: only receipt-backed working states animate the workers. */
+.floor-world .worker-platform{background:linear-gradient(145deg,#a840b9 0,#4d1c70 14%,#22113d 68%,#11091f 100%);box-shadow:0 9px 0 #180a29,0 13px 0 #bc3fd588,0 20px 20px #090313aa,0 0 23px var(--worker-accent),inset 0 0 0 8px #c55ad52b}
+.floor-world .worker-console{border-color:var(--worker-accent);background:linear-gradient(150deg,#32204c,#130c29 48%,#28103e);box-shadow:5px 6px 0 #10081f,0 0 4px var(--worker-accent),0 0 18px var(--worker-accent),inset 0 0 15px #d649f522}
+.floor-world .worker-console .console-name{padding-bottom:4px;border-bottom:1px solid #ffffff3b}
+.floor-world .bot-head{border-color:#f9efff;background:linear-gradient(155deg,#5c4e73 0,#241b39 38%,#080d22 100%);box-shadow:inset 0 4px 3px #fff9,inset 0 -5px 6px #090619aa,0 3px 0 #8a74a6,0 0 12px #faeaff77}
+.floor-world .bot-body{border-color:#f4e8ff;background:linear-gradient(130deg,#f6d9ff 0,var(--worker-accent) 30%,#5c2c9c 67%,#261545 100%);box-shadow:inset 3px 4px 5px #fff9,inset -4px -4px 6px #18072a88,0 4px 4px #09041699}
+.floor-world .bot-arm{background:linear-gradient(100deg,#f1dfff,#675382 55%,#251735);box-shadow:inset 2px 2px 3px #fff8,0 2px 5px #08031199}
+.floor-world .bot-foot{background:linear-gradient(135deg,#fff1ff,#a795c8);box-shadow:0 3px 3px #10051b99}
