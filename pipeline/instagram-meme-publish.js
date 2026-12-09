@@ -5,7 +5,7 @@ const { reviewDigest } = require('./instagram-meme-reviews');
 const MAX_BYTES = 20 * 1024 * 1024;
 function validId(value) { return /^\d{5,32}$/.test(String(value || '')); }
 async function jsonFetch(fetchImpl, url, options) {
-  const res = await fetchImpl(url, { ...options, redirect:'error', signal:AbortSignal.timeout(30000) });
+  const res = await fetchImpl(url, { ...options, redirect:'error', signal:AbortSignal.timeout(80000) });
   const data = await res.json();
   if (!res.ok || data?.error) throw new Error('provider_rejected');
   return data;

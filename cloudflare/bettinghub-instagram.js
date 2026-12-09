@@ -256,7 +256,7 @@ async function providerPost(env, operation, endpoint, fields, fetchImpl = fetch)
       : endpoint === 'reel_create'
         ? { video_url: fields.mediaUrl, media_type: 'REELS', caption: fields.caption, share_to_feed: 'true', access_token: fields.token }
         : { creation_id: fields.containerId, access_token: fields.token });
-    result = await fetchImpl(url, { method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    result = await fetchImpl(url, { method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(fields.memePublish === true ? 60000 : 15000) });
     await rejectProviderRedirect(result);
     const data = await readJson(result.body);
     const succeeded = result.ok && /^\d+$/.test(String(data?.id || '')) && !data.error;
@@ -594,6 +594,7 @@ async function deliverApprovedMeme(env, input, operation, fetchImpl) {
     if (Date.now()-row.updated_at < 15*60*1000) return {status:'processing'};
     return {status:'held'}; // An interrupted provider write needs reconciliation.
   }
+  if (row.state === 'creating' || row.state === 'publishing') return { status:'processing' };
   if (row.state !== 'container_created') return { status:row.state };
   let container;
   try { container = await provider(env,operation,`container_status:${row.container_id}`,{token},fetchImpl); }
@@ -607,7 +608,7 @@ async function deliverApprovedMeme(env, input, operation, fetchImpl) {
   const claim = await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='publishing',updated_at=? WHERE source_id=? AND state='container_created'").bind(Date.now(),sourceId).run();
   if (claim.meta.changes !== 1) return {status:'already_reserved'};
   try {
-    const mediaId = await providerPost(env,operation,'reel_publish',{accountId:connection.account_id,containerId:row.container_id,token},fetchImpl);
+    const mediaId = await providerPost(env,operation,'reel_publish',{accountId:connection.account_id,containerId:row.container_id,token,memePublish:true},fetchImpl);
     await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='published',media_id=?,updated_at=? WHERE source_id=? AND state='publishing'").bind(mediaId,Date.now(),sourceId).run();
     return {status:'published',mediaId};
   } catch { await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='held',last_error='PUBLISH_UNCERTAIN',updated_at=? WHERE source_id=? AND state='publishing'").bind(Date.now(),sourceId).run();return {status:'held'}; }
