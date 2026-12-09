@@ -22,3 +22,9 @@ Business Discovery covers public professional accounts; personal, unavailable an
 3. Connect source media retrieval to content-aware, betting-specific text generation and actual editing. The current renderer requires supplied text; it cannot understand footage by itself.
 4. Build durable nightly execution, duplicate suppression, coordination with existing daily content slots and time zones, and a separate idempotent publishing path with real receipts. Preserve existing pick approval, story and Reel logic. Do not count a planned item as posted.
 5. Verify a real edited video, provider container and publication outcome, then activate the recurring schedule. Nothing in this branch creates a schedule or publishes.
+
+## December 8: Meta permissions and Discord review
+
+The owner authorized adding `instagram_basic`, `instagram_manage_insights`, and `pages_read_engagement` to the existing Meta app. Meta's UI showed all three as **Ready for testing**. This does not establish an authorized Facebook Login token or verify Business Discovery, nor does it mean the development-mode app is approved for wider use.
+
+`bot/lib/instagram-meme-review.js` prepares a private Discord card with an attachment, source, caption, and approve/deny buttons. The button digest binds the exact video bytes, caption, source, and scheduled time. This is a payload helper only: it is not wired to the bot, a durable decision store, a queue, or publishing. A complete integration must verify the authorized owner and original message, persist one immutable decision, recheck the digest and schedule/cap, and publish only after approval. It must fail closed on unavailable media and uncertain publication receipts. No Discord card or Instagram post has been sent by this work.
