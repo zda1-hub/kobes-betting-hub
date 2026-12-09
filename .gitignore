@@ -12,3 +12,6 @@ trackers/x-monitoring/
 .env.*
 !.env.example
 data/trends/private/
+
+# Local reports can contain third-party source metadata; never commit scans.
+/outputs/instagram-discovery/
