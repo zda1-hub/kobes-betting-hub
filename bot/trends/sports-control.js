@@ -21,6 +21,32 @@ const INITIAL = Object.freeze({ nba: true, nfl: true, cfb: false, cbb: false,
   nhl: false, mlb: false, epl: false, mls: false, ucl: false });
 const ROOT_FILE = 'sports-control.json';
 const AUDIT_FILE = 'sports-control-audit.jsonl';
+// Dates read from the owner's provider dashboards. A configured key can remain
+// present after paid access ends; it is not evidence that player logs work.
+// Extend these only after renewed access is verified with the provider.
+const ACCESS_THROUGH_PT = Object.freeze({
+  BDL_NBA_API_KEY: '2026-12-14',
+  ODDS_API_KEY: '2026-12-27'
+});
+
+function phoenixDate(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Phoenix',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = type => parts.find(item => item.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function accessEnds(sport, { env = process.env, now = new Date() } = {}) {
+  const keys = sport === 'nba' ? ['BDL_NBA_API_KEY', 'ODDS_API_KEY']
+    : sport === 'nfl' ? ['ODDS_API_KEY'] : [];
+  const today = phoenixDate(now);
+  for (const key of keys) {
+    const through = env[`${key}_ACCESS_THROUGH_PT`] || ACCESS_THROUGH_PT[key];
+    // An invalid override must not silently reopen a paid source.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(through) || today > through) return key;
+  }
+  return null;
+}
 
 function statePath(root) { return path.join(root, 'trends', ROOT_FILE); }
 function auditPath(root) { return path.join(root, 'trends', AUDIT_FILE); }
@@ -60,9 +86,11 @@ function authorized({ userId, guildOwnerId, roleIds = [], adminRoleId }) {
     (adminRoleId && roleIds.includes(adminRoleId))));
 }
 
-function keySet(sport, { env = process.env, remoteKeys = {} } = {}) {
+function keySet(sport, options = {}) {
+  const { env = process.env, remoteKeys = {} } = options;
   const item = CATALOG[sport];
   if (!item) return false;
+  if (accessEnds(sport, options)) return false;
   if (['nba', 'nfl'].includes(sport) && !env.ODDS_API_KEY) return false;
   if (!item.key) return true;
   if (Object.hasOwn(remoteKeys, item.key)) return remoteKeys[item.key] === true;
@@ -82,6 +110,7 @@ function enabledSports(state, options = {}) {
 function statuses(state, options = {}) {
   return Object.entries(CATALOG).map(([id, item]) => ({ id, ...item,
     on: state.sports[id] === true, keySet: keySet(id, options),
+    accessEnded: accessEnds(id, options),
     ready: Boolean(({ nba: true, nfl: true, ...(options.providerReady || {}) })[id]) }));
 }
 
@@ -91,7 +120,7 @@ function render(state, options = {}) {
   for (let offset = 0; offset < rows.length; offset += 5) {
     buttons.push(new ActionRowBuilder().addComponents(rows.slice(offset, offset + 5).map(row =>
       new ButtonBuilder().setCustomId(`sports:${row.id}:${row.on ? 'off' : 'on'}`)
-        .setLabel(`${row.name} ${row.on ? 'Off' : !row.keySet ? 'Add key first' : row.ready ? 'On' : 'Not ready'}`.slice(0, 80))
+        .setLabel(`${row.name} ${row.on ? 'Off' : row.accessEnded ? 'Access ended' : !row.keySet ? 'Add key first' : row.ready ? 'On' : 'Not ready'}`.slice(0, 80))
         .setDisabled(!row.on && (!row.keySet || !row.ready))
         .setStyle(row.on ? ButtonStyle.Danger : ButtonStyle.Secondary))));
   }
@@ -104,7 +133,7 @@ function render(state, options = {}) {
       .setStyle(state.feedThreshold !== 70 ? ButtonStyle.Primary : ButtonStyle.Secondary)));
   return { flags: 64, allowedMentions: { parse: [] },
     content: `**Trends-tool sports** · Feed threshold: L10 ≥ ${state.feedThreshold || 80}%\n${rows.map(row =>
-      `${row.name}: ${row.on ? 'ON' : 'OFF'} · ${row.plan} · ${row.keySet ? 'key set / no key needed' : 'key missing'}${row.ready ? '' : ' · provider not ready'}`)
+      `${row.name}: ${row.on && !row.accessEnded ? 'ON' : 'OFF'} · ${row.plan} · ${row.accessEnded ? `${row.accessEnded} access ended` : row.keySet ? 'key set / no key needed' : 'key missing'}${row.ready ? '' : ' · provider not ready'}`)
       .join('\n')}\nAdmin role: ${state.adminRoleId ? `<@&${state.adminRoleId}>` : 'not chosen'}`,
     components: buttons };
 }
@@ -127,6 +156,7 @@ async function changeSport({ root, sport, on, actorId, guildOwnerId, roleIds, ke
   if (!authorized({ userId: actorId, guildOwnerId, roleIds, adminRoleId: state.adminRoleId }))
     throw new Error('Only the server owner or chosen admin role can manage sports');
   if (!Object.hasOwn(CATALOG, sport) || typeof on !== 'boolean') throw new Error('Unknown sport switch');
+  if (on && accessEnds(sport, keyOptions)) throw new Error('Provider access ended');
   if (on && !keySet(sport, keyOptions)) throw new Error('Add key first');
   if (on && !({ nba: true, nfl: true, ...(keyOptions?.providerReady || {}) })[sport])
     throw new Error('Sport provider is not ready');
@@ -150,10 +180,11 @@ async function chooseAdminRole({ root, roleId, actorId, guildOwnerId }) {
   return { state, changed: true };
 }
 
-async function isSportOn(root, sport) {
+async function isSportOn(root, sport, options = {}) {
   const state = await read(root);
-  return state.sports[sport] === true;
+  return isEnabled(sport, state, options);
 }
 
-module.exports = { CATALOG, INITIAL, read, authorized, keySet, statuses, render,
+module.exports = { CATALOG, INITIAL, ACCESS_THROUGH_PT, phoenixDate, accessEnds,
+  read, authorized, keySet, statuses, render,
   changeSport, changeThreshold, chooseAdminRole, isSportOn, isEnabled, enabledSports };

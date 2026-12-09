@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { PermissionFlagsBits, ChannelType } = require('discord.js');
 const { publishSection, rankWindowOpen, rowsForSection, ensureChannels,
-  CATEGORIES, SECTIONS } = require('./rank-publisher');
+  updateTuesday, CATEGORIES, SECTIONS } = require('./rank-publisher');
 
 test('position sheets omit stats that do not fit the position', () => {
   const rows = [{ team: 'BUF', average: 3, rank: 1, games: 10 }];
@@ -61,6 +61,20 @@ test('Tuesday rank refresh catches up after 10 AM Pacific but not before', () =>
   assert.equal(rankWindowOpen(new Date('2026-11-17T18:00:00Z')), true);
   assert.equal(rankWindowOpen(new Date('2026-11-17T19:45:00Z')), true);
   assert.equal(rankWindowOpen(new Date('2026-11-18T18:00:00Z')), false);
+});
+
+test('expired NBA access does not block NFL Tuesday rank refresh', async () => {
+  const refreshed = [], published = [];
+  const result = await updateTuesday({ client: {}, guildId: 'guild', vipIds: ['vip'],
+    root: '/unused', bdlKey: 'expired-key', sports: ['NFL'],
+    now: new Date('2026-12-15T18:00:00Z'),
+    ensureChannelsImpl: async () => ({ NFL: Object.fromEntries(Object.keys(SECTIONS)
+      .map(section => [section, { id: section }])) }),
+    refreshImpl: async ({ sport }) => { refreshed.push(sport); return { sheet: { sport } }; },
+    publishSectionImpl: async ({ section }) => { published.push(section); return { section }; } });
+  assert.deepEqual(refreshed, ['NFL']);
+  assert.deepEqual(published, Object.keys(SECTIONS));
+  assert.equal(result.status, 'updated');
 });
 
 test('Tuesday sheets batch mobile images within Discord attachment limits', async () => {
