@@ -12,7 +12,7 @@ async function qualifiedSource(query, sourceId, permalink) {
     ORDER BY completed_at DESC LIMIT 7`);
   return (scans?.rows || []).some(row => row.report?.candidates?.some(candidate =>
     candidate.sourceId === sourceId && candidate.permalink === permalink &&
-    candidate.mediaAvailable === true && candidate.views >= 150000));
+    candidate.mediaAvailable === true && candidate.views >= 150000 && candidate.likes >= 10000 && candidate.comments >= 1000));
 }
 async function sendMemeReview({ draft, channel, query, submittedBy }) {
   if (!channel || typeof channel.send !== 'function' || typeof query !== 'function' || !/^\d{17,20}$/.test(submittedBy || ''))

@@ -3,10 +3,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { qualifiedSource, sendMemeReview, decideMemeReview } = require('./instagram-meme-reviews');
 const draft = { sourceId:'123456789',permalink:'https://www.instagram.com/reel/ABC123/',caption:'Verified basketball meme | 21+ | not a guarantee',scheduledAt:'2026-12-10T16:00:00Z',video:Buffer.from('test video') };
-const report = {candidates:[{sourceId:draft.sourceId,permalink:draft.permalink,mediaAvailable:true,views:150000}]};
+const report = {candidates:[{sourceId:draft.sourceId,permalink:draft.permalink,mediaAvailable:true,views:150000,likes:10000,comments:1000}]};
 test('only a recent verified Meta source with actual video availability is reviewable', async()=>{
   assert.equal(await qualifiedSource(async()=>({rows:[{report}]}),draft.sourceId,draft.permalink),true);
   assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],views:149999}]}}]}),draft.sourceId,draft.permalink),false);
+  assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],likes:9999}]}}]}),draft.sourceId,draft.permalink),false);
+  assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],comments:999}]}}]}),draft.sourceId,draft.permalink),false);
   assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],mediaAvailable:false}]}}]}),draft.sourceId,draft.permalink),false);
   assert.equal(await qualifiedSource(async()=>({rows:[]}),draft.sourceId,draft.permalink),false);
 });

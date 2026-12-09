@@ -2,16 +2,16 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {parseAccounts,rankMedia,discoverAccount,scanAccounts}=require('./instagram-reel-discovery');
 const now=new Date('2026-12-08T12:00:00Z');
-const video=(overrides={})=>({id:'123456789',media_type:'VIDEO',media_product_type:'REELS',permalink:'https://www.instagram.com/reel/AbC123/',timestamp:'2026-12-07T00:00:00Z',like_count:5000,comments_count:100,view_count:160000,media_url:'https://private.example/video?secret=do-not-save',...overrides});
+const video=(overrides={})=>({id:'123456789',media_type:'VIDEO',media_product_type:'REELS',permalink:'https://www.instagram.com/reel/AbC123/',timestamp:'2026-12-07T00:00:00Z',like_count:10000,comments_count:1000,view_count:160000,media_url:'https://private.example/video?secret=do-not-save',...overrides});
 const result=(items,after)=>({business_discovery:{followers_count:100000,media:{data:items,...(after?{paging:{next:'not-followed',cursors:{after}}}:{})}}});
 test('account list preserves malformed inputs and deduplicates valid names',()=>{
  assert.deepEqual(parseAccounts('@One\n@two.two\n@bigro bstyle\n@one\n'),{valid:['One','two.two'],invalid:['@bigro bstyle']});
 });
 test('requires real views, engagement counts, followers, video and safe Instagram link',()=>{
  const account={username:'example',followers_count:100000}, row=rankMedia(account,video(),now.toISOString());
- assert.equal(row.interactionsPerFollower,.051); assert.equal(row.viewsPerFollower,1.6); assert.equal(row.mediaAvailable,true);
+ assert.equal(row.interactionsPerFollower,.11); assert.equal(row.viewsPerFollower,1.6); assert.equal(row.mediaAvailable,true);
  assert.doesNotMatch(JSON.stringify(row),/private\.example|do-not-save/);
- for(const patch of [{view_count:149999},{view_count:undefined},{like_count:undefined},{comments_count:undefined},{media_type:'IMAGE'},{permalink:'https://evil.test/reel/abc'}]) assert.equal(rankMedia(account,video(patch),now.toISOString()),null);
+ for(const patch of [{view_count:149999},{view_count:undefined},{like_count:undefined},{like_count:9999},{comments_count:undefined},{comments_count:999},{media_type:'IMAGE'},{permalink:'https://evil.test/reel/abc'}]) assert.equal(rankMedia(account,video(patch),now.toISOString()),null);
  assert.equal(rankMedia({username:'x',followers_count:0},video(),now.toISOString()),null);
 });
 test('uses bearer token, paginates safely and reports source incompleteness',async()=>{

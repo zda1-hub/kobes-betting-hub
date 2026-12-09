@@ -1,6 +1,6 @@
 const test=require('node:test'); const assert=require('node:assert/strict');
 const {planMemeSlate,utcForPhoenix}=require('./instagram-meme-slate');
-const item=(id,score,extra={})=>({sourceId:String(id),sourceAccount:'test',permalink:'https://www.instagram.com/reel/abc/',mediaAvailable:true,interactionsPerFollower:score,viewsPerFollower:2,views:160000,...extra});
+const item=(id,score,extra={})=>({sourceId:String(id),sourceAccount:'test',permalink:'https://www.instagram.com/reel/abc/',mediaAvailable:true,interactionsPerFollower:score,viewsPerFollower:2,views:160000,likes:10000,comments:1000,...extra});
 test('plans ranked unique available videos into Phoenix slots without publishing',()=>{
  const result=planMemeSlate({day:'2026-12-09',candidates:[item(111111,.4),item(222222,.8),item(222222,.8),item(333333,.2),item(444444,.1,{mediaAvailable:false})],alreadyPublishedIds:['111111'],existingDailyCount:1});
  assert.deepEqual(result.selected.map(x=>x.sourceId),['222222','333333']);
