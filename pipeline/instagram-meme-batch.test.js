@@ -8,3 +8,9 @@ test('only processes available qualified candidates, excludes prior decisions an
  assert.equal(result.reviewCards,4);assert.deepEqual(prepared,['100001','100002','100003','100004']);
 });
 test('does not send duplicate batches',async()=>{let called=false;const result=await runMemeBatch({report:{candidates:[]},day:'2026-12-08',query:async()=>({rows:[]}),channel:{},submittedBy:'123456789012345678',env:{OPENAI_API_KEY:'fixture'},prepare:async()=>{called=true;}});assert.equal(result.status,'already_attempted');assert.equal(called,false);});
+test('stops preparing candidates once the spending guard blocks a request',async()=>{
+ let calls=0;const query=async(sql)=>sql.includes('INSERT INTO instagram_meme_preparation_runs')?{rows:[{}]}:{rows:[]};
+ const candidates=Array.from({length:5},(_,i)=>({sourceId:String(100000+i),mediaAvailable:true,views:200000,interactionsPerFollower:.1}));
+ const result=await runMemeBatch({report:{candidates},day:'2026-12-08',query,channel:{},submittedBy:'123456789012345678',env:{OPENAI_API_KEY:'fixture'},prepare:async()=>{calls++;return {status:'held',reason:'budget_unavailable'};}});
+ assert.equal(calls,1);assert.equal(result.held,1);
+});
