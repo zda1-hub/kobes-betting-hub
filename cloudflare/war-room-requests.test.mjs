@@ -60,10 +60,13 @@ test('production, Reel, and Discord reviews report only their actual source reco
 test('new department checks use aggregate observed data without exposing sensitive records',async()=>{
  const DB=await setup();
  DB.db.exec(`CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT,endpoint_class TEXT);
-   CREATE TABLE trends_college_refresh_attempt(attempted_at TEXT);
+   CREATE TABLE trends_college_refresh_attempt(sport TEXT,game_date TEXT,attempted_at TEXT);
+   CREATE TABLE trends_college_refresh(sport TEXT,game_date TEXT,checked_at TEXT);
+   CREATE TABLE trends_college_cooldown(sport TEXT,observed_at TEXT,until_at TEXT);
    CREATE TABLE wall_abuse_flags(created_at TEXT,customer_id TEXT);
    INSERT INTO x_api_call_audit VALUES ('2026-12-07T18:00:00.000Z','HTTP_ERROR','private endpoint');
-   INSERT INTO trends_college_refresh_attempt VALUES ('2026-12-07T18:00:00.000Z');
+   INSERT INTO trends_college_refresh_attempt VALUES ('cbb','2026-12-06','2026-12-07T18:00:00.000Z');
+   INSERT INTO trends_college_refresh VALUES ('cbb','2026-12-06','2026-12-07T18:15:00.000Z');
    INSERT INTO wall_abuse_flags VALUES ('2026-12-07T18:00:00.000Z','private customer');`);
  const types=['technology_review','sports_review','integrity_review'];
  for(let i=0;i<types.length;i++) assert.equal((await enqueueWarRoomRequest(DB,{requestId:`20000000-0000-4000-8000-${String(i).padStart(12,'0')}`,workflow:types[i]})).status,'queued');
@@ -74,6 +77,7 @@ test('new department checks use aggregate observed data without exposing sensiti
  assert.equal(rows.find(r=>r.workflow==='sports_review').status,'completed');
  assert.match(rows.find(r=>r.workflow==='technology_review').summary,/errors in the last 24 hours: 1/);
  assert.match(rows.find(r=>r.workflow==='sports_review').summary,/refresh attempts in the last 24 hours: 1/);
+ assert.match(rows.find(r=>r.workflow==='sports_review').summary,/completed college data refreshes in the last 24 hours: 1/);
  assert.match(rows.find(r=>r.workflow==='integrity_review').summary,/flags in the last 24 hours: 1/);
  assert.doesNotMatch(JSON.stringify(rows),/private endpoint|private customer/); DB.db.close();
 });
@@ -118,7 +122,9 @@ test('executive review executes thirteen fixed reviews and records each real res
  DB.db.exec(`CREATE TABLE instagram_reel_deliveries(state TEXT,last_error TEXT);
  CREATE TABLE posted_log(platform TEXT,status TEXT);
  CREATE TABLE x_api_call_audit(occurred_at TEXT,outcome TEXT);
- CREATE TABLE trends_college_refresh_attempt(attempted_at TEXT);
+ CREATE TABLE trends_college_refresh_attempt(sport TEXT,game_date TEXT,attempted_at TEXT);
+ CREATE TABLE trends_college_refresh(sport TEXT,game_date TEXT,checked_at TEXT);
+ CREATE TABLE trends_college_cooldown(sport TEXT,observed_at TEXT,until_at TEXT);
  CREATE TABLE wall_abuse_flags(created_at TEXT);
  CREATE TABLE free_pick_email_outbox(status TEXT,created_at TEXT);
  CREATE TABLE free_pick_email_receipts(accepted_at TEXT);

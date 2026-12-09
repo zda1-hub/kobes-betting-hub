@@ -27,8 +27,11 @@ export const WORKFLOWS = Object.freeze({
     ['X API calls in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE occurred_at >= ? AND occurred_at <= ?", 'window'],
     ['X API HTTP or network errors in the last 24 hours', "SELECT COUNT(*) AS count FROM x_api_call_audit WHERE outcome IN ('HTTP_ERROR','NETWORK_ERROR') AND occurred_at >= ? AND occurred_at <= ?", 'window', true],
   ] },
-  sports_review: { department: 'Sports Intelligence', sources: [
+  sports_review: { department: 'Sports Intelligence', note: 'An attempt without a completed receipt may still be running; investigate before treating it as a provider failure.', sources: [
     ['college data refresh attempts in the last 24 hours', "SELECT COUNT(*) AS count FROM trends_college_refresh_attempt WHERE attempted_at >= ? AND attempted_at <= ?", 'window'],
+    ['completed college data refreshes in the last 24 hours', "SELECT COUNT(*) AS count FROM trends_college_refresh WHERE checked_at >= ? AND checked_at <= ?", 'window'],
+    ['college refresh attempts without a completed receipt', "SELECT COUNT(*) AS count FROM trends_college_refresh_attempt AS a WHERE a.sport IN ('cfb','cbb') AND a.attempted_at >= ? AND a.attempted_at <= ? AND NOT EXISTS (SELECT 1 FROM trends_college_refresh AS r WHERE r.sport=a.sport AND r.game_date=a.game_date)", 'window', true],
+    ['active college provider cooldowns', "SELECT COUNT(*) AS count FROM trends_college_cooldown WHERE observed_at <= ? AND until_at > ?", 'atTwice', true],
   ] },
   integrity_review: { department: 'Compliance & Risk', sources: [
     ['referral abuse flags in the last 24 hours', "SELECT COUNT(*) AS count FROM wall_abuse_flags WHERE created_at >= ? AND created_at <= ?", 'window', true],
@@ -90,8 +93,9 @@ export async function evaluateWarRoomWorkflow(db, workflow, now, fetcher = fetch
       if (mode === true) query = query.bind(at);
       if (mode === 'window') query = query.bind(new Date(now.getTime() - 86400000).toISOString(), at);
       if (mode === 'beforeWindow') query = query.bind(new Date(now.getTime() - 86400000).toISOString());
+      if (mode === 'atTwice') query = query.bind(at, at);
       const row = await query.first();
-      if (!Number.isSafeInteger(Number(row?.count)) || Number(row.count) < 0) throw new Error('invalid count');
+      if (row?.count === null || row?.count === undefined || row.count === '' || !Number.isSafeInteger(Number(row.count)) || Number(row.count) < 0) throw new Error('invalid count');
       results.push(`${name}: ${Number(row.count)}`);
       if (alertWhenPositive && Number(row.count) > 0) alerts.push(name);
     } catch { missing.push(name); }

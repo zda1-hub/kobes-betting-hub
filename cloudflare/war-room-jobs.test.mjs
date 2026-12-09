@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFile } from 'node:fs/promises';
-import { runWarRoomJobs } from './war-room-jobs.js';
+import { runWarRoomJobs, evaluateWarRoomWorkflow } from './war-room-jobs.js';
 
 async function setup() {
   const db = new DatabaseSync(':memory:');
@@ -46,4 +46,39 @@ test('expired running job is reclaimed while a fresh claim is preserved', async 
   assert.equal(DB.db.prepare("SELECT status FROM war_room_jobs WHERE workflow='publisher_review'").get().status,'blocked');
   assert.equal(DB.db.prepare("SELECT lease_token FROM war_room_jobs WHERE workflow='cmo_review'").get().lease_token,'fresh');
   DB.db.close();
+});
+test('sports review escalates unresolved refresh attempts and current cooldowns without leaking details', async () => {
+  const DB = await setup();
+  DB.db.exec(`CREATE TABLE trends_college_refresh_attempt(sport TEXT,game_date TEXT,attempted_at TEXT);
+    CREATE TABLE trends_college_refresh(sport TEXT,game_date TEXT,checked_at TEXT);
+    CREATE TABLE trends_college_cooldown(sport TEXT,observed_at TEXT,until_at TEXT);
+    INSERT INTO trends_college_refresh_attempt VALUES
+      ('cbb','2026-12-06','2026-12-07T12:00:00.000Z'),
+      ('cfb','2026-12-06','2026-12-07T12:30:00.000Z'),
+      ('cbb_backfill','2026-12-05','2026-12-07T13:00:00.000Z');
+    INSERT INTO trends_college_refresh VALUES ('cfb','2026-12-06','2026-12-07T12:45:00.000Z');
+    INSERT INTO trends_college_cooldown VALUES
+      ('cbb','2026-12-07T13:00:00.000Z','2026-12-08T13:00:00.000Z'),
+      ('cfb','2026-12-07T10:00:00.000Z','2026-12-07T11:00:00.000Z');`);
+  const result = await evaluateWarRoomWorkflow(DB, 'sports_review', new Date('2026-12-07T14:00:00.000Z'));
+  assert.equal(result.status, 'blocked');
+  assert.match(result.summary, /refresh attempts in the last 24 hours: 3/);
+  assert.match(result.summary, /completed college data refreshes in the last 24 hours: 1/);
+  assert.match(result.summary, /college refresh attempts without a completed receipt: 1/);
+  assert.match(result.summary, /active college provider cooldowns: 1/);
+  assert.match(result.summary, /may still be running/);
+  DB.db.exec("INSERT INTO trends_college_refresh VALUES ('cbb','2026-12-06','2026-12-07T13:30:00.000Z'); DELETE FROM trends_college_cooldown;");
+  const recovered = await evaluateWarRoomWorkflow(DB, 'sports_review', new Date('2026-12-07T14:00:00.000Z'));
+  assert.equal(recovered.status, 'completed');
+  assert.match(recovered.summary, /college refresh attempts without a completed receipt: 0/);
+  DB.db.close();
+});
+test('null and empty source counts are unavailable rather than fabricated zeroes', async () => {
+  for (const count of [null, undefined, '']) {
+    const db = { prepare() { return { bind() { return this; }, async first() { return {count}; } }; } };
+    const result = await evaluateWarRoomWorkflow(db, 'cmo_review', new Date('2026-12-07T14:00:00.000Z'));
+    assert.equal(result.status, 'blocked');
+    assert.match(result.summary, /source unavailable/);
+    assert.doesNotMatch(result.summary, /reports in the last 24 hours: 0/);
+  }
 });
