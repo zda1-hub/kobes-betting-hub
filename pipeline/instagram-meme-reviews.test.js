@@ -1,0 +1,33 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { qualifiedSource, sendMemeReview, decideMemeReview } = require('./instagram-meme-reviews');
+const draft = { sourceId:'123456789',permalink:'https://www.instagram.com/reel/ABC123/',caption:'Verified basketball meme | 21+ | not a guarantee',scheduledAt:'2026-12-10T16:00:00Z',video:Buffer.from('test video') };
+const report = {candidates:[{sourceId:draft.sourceId,permalink:draft.permalink,mediaAvailable:true,views:150000}]};
+test('only a recent verified Meta source with actual video availability is reviewable', async()=>{
+  assert.equal(await qualifiedSource(async()=>({rows:[{report}]}),draft.sourceId,draft.permalink),true);
+  assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],views:149999}]}}]}),draft.sourceId,draft.permalink),false);
+  assert.equal(await qualifiedSource(async()=>({rows:[{report:{candidates:[{...report.candidates[0],mediaAvailable:false}]}}]}),draft.sourceId,draft.permalink),false);
+  assert.equal(await qualifiedSource(async()=>({rows:[]}),draft.sourceId,draft.permalink),false);
+});
+test('private review sends exact attached video once and records the receipt', async()=>{
+  let claims=0,sends=0;
+  const query=async(sql)=>{
+    if(sql.startsWith('SELECT report')) return {rows:[{report}]};
+    if(sql.startsWith('INSERT INTO instagram_meme_reviews')) return {rows:++claims===1?[{source_id:draft.sourceId}]:[]};
+    return {rows:[]};
+  };
+  const channel={id:'123456789012345678',send:async payload=>{sends++;assert.deepEqual(payload.files[0].attachment,draft.video);return {id:'987654321098765432'};}};
+  const options={draft,channel,query,submittedBy:'111111111111111111'};
+  assert.equal((await sendMemeReview(options)).status,'pending');
+  assert.equal((await sendMemeReview(options)).status,'duplicate');
+  assert.equal(sends,1);
+});
+test('decision is conditional on exact source, digest, channel, message and pending state', async()=>{
+  let sqlSeen='',argsSeen;
+  const query=async(sql,args)=>{sqlSeen=sql;argsSeen=args;return {rows:[{source_id:draft.sourceId,status:'approved'}]};};
+  const result=await decideMemeReview({query,action:'approve',sourceId:draft.sourceId,digest:'0123456789abcdef',
+    channelId:'123456789012345678',messageId:'987654321098765432',actorId:'111111111111111111'});
+  assert.equal(result.status,'approved');assert.match(sqlSeen,/status='pending'/);assert.deepEqual(argsSeen.slice(2),[draft.sourceId,'0123456789abcdef','123456789012345678','987654321098765432']);
+  assert.equal(await decideMemeReview({query:async()=>({rows:[]}),action:'approve',sourceId:draft.sourceId,digest:'0123456789abcdef',channelId:'123456789012345678',messageId:'987654321098765432',actorId:'111111111111111111'}),null);
+});

@@ -151,6 +151,13 @@ const trendOptions = (command) => command
     .setMaxLength(10));
 
 module.exports = [
+  new SlashCommandBuilder().setName('meme-review').setDescription('Staff: send an edited, source-verified Reel for private review')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption(o=>o.setName('source_id').setDescription('Meta media ID from the discovery report').setRequired(true))
+    .addStringOption(o=>o.setName('source_url').setDescription('Exact Instagram source permalink').setRequired(true))
+    .addStringOption(o=>o.setName('caption').setDescription('Exact proposed Instagram caption').setRequired(true).setMaxLength(2000))
+    .addStringOption(o=>o.setName('scheduled_at').setDescription('Proposed UTC ISO time, e.g. 2026-12-10T16:00:00Z').setRequired(true))
+    .addAttachmentOption(o=>o.setName('video').setDescription('Exact edited MP4 for Kobe and Zakai to review').setRequired(true)),
   new SlashCommandBuilder().setName('mytier').setDescription('See your truck wall tier privately'),
   new SlashCommandBuilder().setName('wallname').setDescription('Set your truck wall name once')
     .addStringOption(o=>o.setName('name').setDescription('Public name, up to 20 characters').setRequired(true).setMaxLength(20)),
