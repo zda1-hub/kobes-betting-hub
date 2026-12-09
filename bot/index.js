@@ -126,10 +126,12 @@ const { exclusiveSourceIsCurrent, genericCapperHeading } = require('../pipeline/
 const { alreadyPublishedTrend, generateTrendReport, markTrendPublished, reportEmbeds, saveTrendReport } = require('./lib/espn-trends');
 const { enrichPacket } = require('../pipeline/enrich-pick');
 const { recoverHeldMonitoredXApprovals, runCollector } = require('../pipeline/collect-x');
+const { startNightly: startInstagramMemeDiscovery } = require('../pipeline/instagram-meme-nightly');
 const { attachDiscordRestAudit, auditedFetch, recordDiscordPreResponseFailure } = require('../pipeline/api-client');
 const {
   auditConfigured,
   initializeAuditStore,
+  query: auditQuery,
   closeAuditStore,
   recordApprovalAction,
   recordApprovalCardRevision,
@@ -306,6 +308,7 @@ const freePickResultReviewerIds = freePickResultApprovalUserIds();
 const calendarApproverIds = new Set(['1209660006383755265', '832944927884312606']);
 const calendarEducationDecisionsInFlight = new Set();
 const calendarEditorialDecisionsInFlight = new Set();
+let instagramMemeDiscoveryTimer;
 
 async function submitApprovedCalendar({ slot, xText, bytes, approvedBy, evidence, triggerType }) {
   if (!xText.includes(DISCORD_INVITE_URL) || safeXPostLength(xText) > 280 || xText.length > 280)
@@ -3704,6 +3707,7 @@ async function refreshTrendsLauncher(readyClient) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
+  instagramMemeDiscoveryTimer = startInstagramMemeDiscovery({ query: auditQuery });
   if (truckWall.live(process.env)) {
     const guild=readyClient.guilds.cache.get(process.env.DISCORD_GUILD_ID);
     if (guild) {
@@ -5679,6 +5683,7 @@ async function shutdown() {
   shuttingDown = true;
   console.log('Cloud worker stopping; durable delivery receipts are retained.');
   for (const timer of [xMonitorIntervalTimer, xMonitorStopTimer, xMonitorDailyTimer,
+    instagramMemeDiscoveryTimer,
     trendsTimer, trendsInboxTimer, freeRecapTimer, freePickDeliveryTimer, freePickResultReplyTimer, injuryTimer,
     telegramTimer, telegramStopTimer, telegramDailyTimer]) {
     if (timer) clearTimeout(timer);

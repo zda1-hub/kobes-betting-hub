@@ -68,6 +68,12 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: INSTAGRAM_MEME_DISCOVERY_ENABLED
+        value: "false"
+      - key: INSTAGRAM_DISCOVERY_TOKEN
+        sync: false
+      - key: INSTAGRAM_DISCOVERY_ACCOUNT_ID
+        sync: false
       - key: AUDIT_DATABASE_REQUIRED
         sync: false
       - key: OPENAI_EXPECTED_PROJECT_ID

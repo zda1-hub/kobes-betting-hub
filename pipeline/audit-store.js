@@ -587,6 +587,7 @@ module.exports = {
   findReusableExtraction,
   finishExtractionRun,
   initializeAuditStore,
+  query,
   evaluateOpenAIBudget,
   openAIBudgetLimits,
   openAIBudgetStatus,
