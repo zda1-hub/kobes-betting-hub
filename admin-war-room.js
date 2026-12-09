@@ -818,7 +818,9 @@ function renderDepartments(data) {
 
 function station(key, name, title, subtitle, status, detail, time, activityState = 'idle') {
   return '<article class="station" data-worker="' + escapeHtml(key) + '" data-state="' + escapeHtml(status[0]) + '" data-work-motion="' + escapeHtml(activityState) + '" tabindex="0" role="button" aria-label="' + escapeHtml(name + ', ' + title + ', ' + status[1]) + '">' +
-    '<div class="worker-scene" aria-hidden="true"><div class="worker-platform"></div><div class="worker-console"><span></span><span></span><span></span></div>' +
+    '<div class="worker-scene" aria-hidden="true"><div class="worker-platform"></div><div class="worker-console">' +
+    '<strong class="console-name">' + escapeHtml(name) + '</strong><b class="console-status">' + escapeHtml(status[1]) + '</b>' +
+    '<small class="console-detail">' + escapeHtml(detail) + '</small></div>' +
     '<div class="worker-bot"><span class="bot-antenna"></span><span class="bot-head"><i></i></span><span class="bot-body"><i></i></span>' +
     '<span class="bot-arm bot-arm-left"></span><span class="bot-arm bot-arm-right"></span><span class="bot-foot bot-foot-left"></span><span class="bot-foot bot-foot-right"></span></div>' +
     '<span class="worker-orb"></span></div><div class="station-copy"><div class="station-top"><div><span class="worker-name">' + escapeHtml(name) +
