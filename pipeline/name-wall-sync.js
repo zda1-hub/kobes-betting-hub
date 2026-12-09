@@ -3,6 +3,10 @@ const { Pool } = require('pg');
 
 const API = '/api/admin/truck/';
 const GUILD_ID = '1215407647155683358';
+// Zakai confirmed these two current VIP display names for the two unlinked
+// public truck slots. Do not write their IDs into Stripe customer records.
+const OWNER_CONFIRMED_WALL_IDS = ['1212642497285595200','417333934389592066'];
+const WEBSITE_VIP_ROLE_ID = '1539063967878619218';
 const valid = env => env.NAME_WALL_ENABLED === 'true';
 const base = env => String(env.TRUCK_PUBLISHER_URL || '').replace(/\/$/, '') + API;
 async function guildMember(env,id,fetchImpl=fetch,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
@@ -148,6 +152,14 @@ async function sync({ env=process.env, database=null, fetchImpl=fetch, discordMe
       }
       row.displayName=String(member?.nick||member?.user?.global_name||member?.user?.username||'')
         .replace(/[<>@\r\n]/g,'').trim().slice(0,20)||null;
+    }
+    data.ownerConfirmedNames=[];
+    for(const id of OWNER_CONFIRMED_WALL_IDS) {
+      const member=await memberById(id);
+      if(!member?.roles?.includes(WEBSITE_VIP_ROLE_ID)) continue;
+      const displayName=String(member.nick||member.user?.global_name||member.user?.username||'')
+        .replace(/[<>@\r\n]/g,'').trim().slice(0,20);
+      if(displayName) data.ownerConfirmedNames.push({discordId:id,displayName});
     }
     const outcome = await api(env,'sync',data,fetchImpl);
     return {status:'synced',referrals:data.referrals.length,spot:outcome.spot,tierEvents:outcome.tierEvents,alerts};
