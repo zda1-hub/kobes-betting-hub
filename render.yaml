@@ -78,6 +78,8 @@ services:
         sync: false
       - key: INSTAGRAM_MEME_WORKER_ORIGIN
         sync: false
+      - key: INSTAGRAM_MEME_TOPUP_DATE
+        sync: false
       - key: INSTAGRAM_MEME_STARTUP_DATE
         sync: false
       - key: INSTAGRAM_DISCOVERY_TOKEN

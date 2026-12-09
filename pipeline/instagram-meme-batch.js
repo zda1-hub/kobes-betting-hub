@@ -4,6 +4,7 @@
 const {prepareMeme}=require('./instagram-meme-prepare');
 const {DEFAULT_SLOTS,utcForPhoenix}=require('./instagram-meme-slate');
 function nextDate(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('Invalid scan date');const d=new Date(`${day}T00:00:00Z`);if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==day)throw new Error('Invalid scan date');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+function makeCanSpend(query){return async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<12);};}
 async function runMemeBatch({report,day,query,channel,submittedBy,env=process.env,prepare=prepareMeme}){
  if(!Array.isArray(report?.candidates)||typeof query!=='function'||!channel||!/^\d{17,20}$/.test(submittedBy||'')||!env.OPENAI_API_KEY)throw new Error('Private meme batch setup incomplete');
  const tomorrow=nextDate(day);
@@ -18,7 +19,7 @@ async function runMemeBatch({report,day,query,channel,submittedBy,env=process.en
   const candidates=report.candidates.filter(c=>c.mediaAvailable===true && c.views>=150000 && c.likes>=10000 && c.comments>=1000 && /^\d{5,32}$/.test(c.sourceId||'') && Number.isFinite(c.interactionsPerFollower) && !used.has(c.sourceId));
   // The scanner already sorts by actual interactions/followers. Twelve model
   // calls per Phoenix day is an additional cap, alongside the existing budget.
-  const canSpend=async()=>{const r=await query("SELECT COUNT(*)::int AS count FROM extraction_runs WHERE prompt_version='instagram-meme-frames-v1' AND started_at >= date_trunc('day',NOW() AT TIME ZONE 'America/Phoenix') AT TIME ZONE 'America/Phoenix'");return Boolean(r && Number(r.rows?.[0]?.count)<12);};
+  const canSpend=makeCanSpend(query);
   for(const candidate of candidates){
    const ready=outcomes.filter(x=>x.status==='pending').length;
    if(ready>=4 || outcomes.length>=20)break;
@@ -36,4 +37,4 @@ async function runMemeBatch({report,day,query,channel,submittedBy,env=process.en
   throw new Error('Instagram meme preparation failed; check private receipts before retrying');
  }
 }
-module.exports={nextDate,runMemeBatch};
+module.exports={nextDate,makeCanSpend,runMemeBatch};

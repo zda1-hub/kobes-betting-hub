@@ -23,7 +23,7 @@ async function sendMemeReview({ draft, channel, query, submittedBy, fetchImpl = 
   const claim = await query(`INSERT INTO instagram_meme_reviews
     (source_id,source_permalink,digest,caption,scheduled_at,status,submitted_by,scheduled_at_text)
     VALUES ($1,$2,$3,$4,$5,'preparing',$6,$7)
-    ON CONFLICT (source_id) DO NOTHING RETURNING source_id`,
+    ON CONFLICT DO NOTHING RETURNING source_id`,
   [draft.sourceId,draft.permalink,digest,draft.caption,draft.scheduledAt,submittedBy,draft.scheduledAt]);
   if (!claim?.rows?.length) return { status:'duplicate' };
   try {
