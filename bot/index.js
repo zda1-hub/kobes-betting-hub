@@ -3961,8 +3961,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     try {
       if (interaction.guildId !== process.env.DISCORD_GUILD_ID || !calendarApproverIds.has(interaction.user.id))
         throw new Error('Only Kobe or Zakai can submit a private Reel review.');
-      if (interaction.options.getBoolean('rights_confirmed', true) !== true)
-        throw new Error('Source video rights must be checked before review.');
       const channel = await client.channels.fetch(socialPostApprovalChannelId, {force:true});
       const vipRole = channel?.guild?.roles?.cache?.get(recapWorkflow.website_vip_role_id);
       if (!channel?.isTextBased() || channel.guildId !== process.env.DISCORD_GUILD_ID ||
