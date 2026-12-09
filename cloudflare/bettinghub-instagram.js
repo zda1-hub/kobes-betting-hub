@@ -125,6 +125,7 @@ async function schema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_story_deliveries (pick_id TEXT PRIMARY KEY, operating_date TEXT NOT NULL, story_url TEXT NOT NULL, state TEXT NOT NULL, container_id TEXT, media_id TEXT, attempted_at INTEGER, published_at INTEGER, last_error TEXT, updated_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS instagram_story_date ON instagram_story_deliveries(operating_date)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_reel_deliveries (pick_id TEXT PRIMARY KEY, operating_date TEXT NOT NULL, reel_url TEXT NOT NULL, state TEXT NOT NULL, container_id TEXT, media_id TEXT, attempted_at INTEGER, published_at INTEGER, last_error TEXT, updated_at INTEGER NOT NULL)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_meme_deliveries (source_id TEXT PRIMARY KEY, digest TEXT NOT NULL, state TEXT NOT NULL, container_id TEXT, media_id TEXT, last_error TEXT, updated_at INTEGER NOT NULL)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS instagram_connection_audit (id TEXT PRIMARY KEY, operation_id TEXT NOT NULL, occurred_at INTEGER NOT NULL, event TEXT NOT NULL, endpoint_class TEXT, method TEXT, outcome TEXT NOT NULL, http_status INTEGER, latency_ms INTEGER, provider_request_id TEXT, response_shape_sha256 TEXT, worker_version TEXT)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS instagram_audit_operation ON instagram_connection_audit(operation_id, occurred_at)`),
     env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS instagram_audit_no_update BEFORE UPDATE ON instagram_connection_audit BEGIN SELECT RAISE(ABORT, 'instagram audit is append-only'); END`),
@@ -561,6 +562,57 @@ async function connect(request, env, operation, fetchImpl) {
   return page(`Connected @${TARGET} successfully. Let Zakai know so we can run the read-only account check before any publishing test.`, { cookie: cookie('', 0) });
 }
 
+// This private route is callable only by the Discord bot after it verifies the
+// database approval and the digest of the exact bot-owned review attachment.
+// D1 serializes provider attempts; ambiguous writes are never retried blindly.
+async function deliverApprovedMeme(env, input, operation, fetchImpl) {
+  if (!reelsEnabled(env)) return { status: 'disabled' };
+  const { sourceId, digest, videoUrl, caption, channelId } = input || {};
+  let url;
+  try { url = new URL(videoUrl); } catch { throw new SafeError('MEME_INPUT_INVALID', 400); }
+  if (!/^\d{5,32}$/.test(sourceId || '') || !/^[a-f0-9]{16}$/.test(digest || '') ||
+      !/^\d{17,20}$/.test(channelId || '') || channelId !== env.INSTAGRAM_MEME_APPROVAL_CHANNEL_ID ||
+      url.protocol !== 'https:' || url.hostname !== 'cdn.discordapp.com' || url.username || url.password || url.port ||
+      !new RegExp(`^/attachments/${channelId}/\\d{17,20}/instagram-meme\\.mp4$`).test(url.pathname) ||
+      typeof caption !== 'string' || !caption.trim() || caption.length > 2200) throw new SafeError('MEME_INPUT_INVALID', 400);
+  const connection = await env.DB.prepare('SELECT * FROM instagram_connections_v2 WHERE target = ?').bind(STORAGE_TARGET).first();
+  if (!connection || connection.expires_at <= Date.now()) return { status: 'not_connected' };
+  const token = await decrypt(connection.encrypted_token, env);
+  let row = await env.DB.prepare('SELECT * FROM instagram_meme_deliveries WHERE source_id=?').bind(sourceId).first();
+  if (row && row.digest !== digest) throw new SafeError('MEME_APPROVAL_MISMATCH', 409);
+  if (!row) {
+    const reserved = await env.DB.prepare("INSERT INTO instagram_meme_deliveries(source_id,digest,state,updated_at) VALUES (?,?,'creating',?) ON CONFLICT DO NOTHING").bind(sourceId,digest,Date.now()).run();
+    if (reserved.meta.changes !== 1) return { status:'already_reserved' };
+    try {
+      const containerId = await providerPost(env,operation,'reel_create',{accountId:connection.account_id,mediaUrl:url.toString(),caption,token},fetchImpl);
+      await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='container_created',container_id=?,updated_at=? WHERE source_id=? AND state='creating'").bind(containerId,Date.now(),sourceId).run();
+      row = {state:'container_created',container_id:containerId};
+    } catch { await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='held',last_error='CONTAINER_CREATE_UNCERTAIN',updated_at=? WHERE source_id=? AND state='creating'").bind(Date.now(),sourceId).run(); return {status:'held'}; }
+  }
+  if (row.state === 'published') return { status:'published',mediaId:row.media_id };
+  if (row.state === 'creating' || row.state === 'publishing') {
+    if (Date.now()-row.updated_at < 15*60*1000) return {status:'processing'};
+    return {status:'held'}; // An interrupted provider write needs reconciliation.
+  }
+  if (row.state !== 'container_created') return { status:row.state };
+  let container;
+  try { container = await provider(env,operation,`container_status:${row.container_id}`,{token},fetchImpl); }
+  catch { return {status:'processing'}; }
+  const status = String(container.status_code || '').toUpperCase();
+  if (status === 'ERROR' || status === 'EXPIRED') {
+    await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='held',last_error='CONTAINER_FAILED',updated_at=? WHERE source_id=? AND state='container_created'").bind(Date.now(),sourceId).run();
+    return {status:'held'};
+  }
+  if (status !== 'FINISHED') return {status:'processing'};
+  const claim = await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='publishing',updated_at=? WHERE source_id=? AND state='container_created'").bind(Date.now(),sourceId).run();
+  if (claim.meta.changes !== 1) return {status:'already_reserved'};
+  try {
+    const mediaId = await providerPost(env,operation,'reel_publish',{accountId:connection.account_id,containerId:row.container_id,token},fetchImpl);
+    await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='published',media_id=?,updated_at=? WHERE source_id=? AND state='publishing'").bind(mediaId,Date.now(),sourceId).run();
+    return {status:'published',mediaId};
+  } catch { await env.DB.prepare("UPDATE instagram_meme_deliveries SET state='held',last_error='PUBLISH_UNCERTAIN',updated_at=? WHERE source_id=? AND state='publishing'").bind(Date.now(),sourceId).run();return {status:'held'}; }
+}
+
 /** @param {Request} request @param {Cloudflare.Env} env @param {typeof fetch} fetchImpl @returns {Promise<Response>} */
 export async function handle(request, env, fetchImpl = fetch) {
   const operation = crypto.randomUUID();
@@ -569,6 +621,14 @@ export async function handle(request, env, fetchImpl = fetch) {
   try {
     if (url.pathname === '/health' && request.method === 'GET') return json({ service: 'bettinghub-instagram', configured: configured(env), publishingEnabled: publishingEnabled(env), reelsEnabled: reelsEnabled(env), mode: publishingEnabled(env) ? reelsEnabled(env) ? 'story-and-reel-publisher' : 'story-publisher' : 'connection-only', workerVersion: env.CF_VERSION_METADATA?.id || null });
     if (url.origin !== origin(env)) return json({ error: 'NOT_FOUND' }, 404);
+    if (url.pathname === '/internal/instagram/approved-meme') {
+      if (request.method !== 'POST') return json({error:'METHOD_NOT_ALLOWED'},405);
+      const supplied = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1] || '';
+      if (!env.INSTAGRAM_MEME_PUBLISH_SECRET || env.INSTAGRAM_MEME_PUBLISH_SECRET.length < 32 || !supplied || !await equal(supplied,env.INSTAGRAM_MEME_PUBLISH_SECRET)) return json({error:'UNAUTHORIZED'},401);
+      if (!configured(env)) return json({error:'INSTAGRAM_SETUP_REQUIRED'},503);
+      await schema(env);
+      return json(await deliverApprovedMeme(env,await readJson(request.body),operation,fetchImpl));
+    }
     const isOperator = url.pathname.startsWith('/operator/');
     if (isOperator && !await operator(request, env)) return json({ error: 'UNAUTHORIZED' }, 401);
     const known = ['/operator/instagram/invite', '/operator/instagram/status', '/operator/instagram/check', '/operator/instagram/refresh', '/operator/instagram/disconnect', '/operator/instagram/story-status', '/operator/instagram/publish-current-story', '/operator/instagram/reel-status', '/operator/instagram/publish-current-reel', '/connect/instagram', '/auth/instagram/start', CALLBACK].includes(url.pathname);

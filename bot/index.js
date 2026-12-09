@@ -128,6 +128,7 @@ const { enrichPacket } = require('../pipeline/enrich-pick');
 const { recoverHeldMonitoredXApprovals, runCollector } = require('../pipeline/collect-x');
 const { startNightly: startInstagramMemeDiscovery } = require('../pipeline/instagram-meme-nightly');
 const { runMemeBatch } = require('../pipeline/instagram-meme-batch');
+const { startMemePublisher } = require('../pipeline/instagram-meme-publish');
 const { sendMemeReview, decideMemeReview } = require('../pipeline/instagram-meme-reviews');
 const { parseMemeReviewButton } = require('./lib/instagram-meme-review');
 const { attachDiscordRestAudit, auditedFetch, recordDiscordPreResponseFailure } = require('../pipeline/api-client');
@@ -3710,6 +3711,7 @@ async function refreshTrendsLauncher(readyClient) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
+  startMemePublisher({query:auditQuery,client:readyClient});
   instagramMemeDiscoveryTimer = startInstagramMemeDiscovery({ query: auditQuery, reviewBatch: async (report,day) => {
     if (!socialPostApprovalChannelId || socialPostApprovalChannelId === pickApprovalChannelId) throw new Error('Private social review channel is not configured.');
     const channel=await readyClient.channels.fetch(socialPostApprovalChannelId,{force:true});
@@ -4019,7 +4021,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const data=row.toJSON(); return {...data,components:data.components.map(button=>({...button,disabled:true}))};
       })});
       await interaction.editReply(action.action==='approve'
-        ? 'Approval recorded for this exact video and caption. Instagram publishing is not connected yet; no Reel was posted.'
+        ? process.env.INSTAGRAM_MEME_PUBLISH_ENABLED === 'true'
+          ? 'Approval recorded. The exact video is queued for its stated time; late approvals are held. Check the receipt for the actual publishing result.'
+          : 'Approval recorded for this exact video and caption. Instagram publishing is not connected yet; no Reel was posted.'
         : 'Reel rejected. Nothing was scheduled or posted.');
     } catch (error) { await interaction.editReply(`Reel decision held: ${error.message}.`); }
     return;
