@@ -9,6 +9,7 @@ function database() {
   sqlite.exec(readFileSync(new URL('./migrations/002_truck_name_wall.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/003_truck_daily.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/004_truck_paid_vip_names.sql',import.meta.url),'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/015_truck_owner_confirmed_names.sql',import.meta.url),'utf8'));
   const wrap=(sql,args=[])=>({bind(...values){return wrap(sql,values)},
     async run(){const result=sqlite.prepare(sql).run(...args);return {meta:{changes:Number(result.changes)}}},
     async first(){return sqlite.prepare(sql).get(...args)||null},
@@ -136,5 +137,23 @@ test('public truck wall shows every current paid VIP, hiding opted-out names',as
   assert.deepEqual(body.paidNames,['member #2','Discord VIP']);
   assert.deepEqual(body.rows,[]);
   assert.equal(JSON.stringify(body).includes('Hidden VIP'),false);
+  db.close();
+});
+test('owner-confirmed VIP names fill only the exact unlinked slot count without changing paid identity',async()=>{
+  const db=database();const current=new Date().toISOString();
+  await db.prepare('INSERT INTO name_wall_state VALUES(1,?,?,?)').bind(start,2,current).run();
+  const members=[{customerId:'cus_one',discordId:null,firstPaidAt:current},
+    {customerId:'cus_two',discordId:null,firstPaidAt:current}];
+  const aliases=[{discordId:'1212642497285595200',displayName:'Asalz'},
+    {discordId:'417333934389592066',displayName:'n4s'}];
+  await reconcile(db,{activePaidSpots:2,activePaidMembers:members,ownerConfirmedNames:aliases},new Date(current));
+  const wall=async()=> (await handle(new Request('https://example.test/api/truck/wall'),
+    {DB:db,NAME_WALL_ENABLED:'true'})).json();
+  assert.deepEqual((await wall()).paidNames,['Asalz','n4s']);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM wall_paid_vips WHERE discord_id IS NOT NULL').get().n,0);
+  await reconcile(db,{activePaidSpots:1,activePaidMembers:members.slice(0,1),ownerConfirmedNames:aliases},new Date(current));
+  assert.deepEqual((await wall()).paidNames,['member #1']);
+  await reconcile(db,{activePaidSpots:1,activePaidMembers:[{...members[0],discordId:aliases[0].discordId,displayName:'Asalz'}],ownerConfirmedNames:aliases},new Date(current));
+  assert.deepEqual((await wall()).paidNames,['Asalz']);
   db.close();
 });

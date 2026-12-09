@@ -1,6 +1,6 @@
 const TIERS = [[25, 'Hood Club'], [10, 'Door Squad'], [3, 'Road Crew'], [1, 'Rider']];
 const MILESTONES = [10, 25, 50, 75, 100, 125, 150, 175, 200];
-const REQUIRED = ['name_wall_state', 'referral_tiers', 'tier_events', 'name_wall_optout', 'wall_referrals', 'wall_hood_reservations', 'wall_milestones', 'wall_abuse_flags', 'wall_setup_receipts', 'wall_paid_vips', 'wall_paid_vip_optin'];
+const REQUIRED = ['name_wall_state', 'referral_tiers', 'tier_events', 'name_wall_optout', 'wall_referrals', 'wall_hood_reservations', 'wall_milestones', 'wall_abuse_flags', 'wall_setup_receipts', 'wall_paid_vips', 'wall_paid_vip_optin', 'wall_owner_confirmed_names'];
 const phoenixDay = value => new Date(Date.parse(value) - 7 * 3600000).toISOString().slice(0, 10);
 const REJECT_NAME = /https?:|www\.|discord\.|\b(?:draftkings|fanduel|betmgm|caesars|betrivers|bet365|bitch|fuck|shit|nigg\w*|fagg\w*)\b/i;
 const enabled = env => env.NAME_WALL_ENABLED === 'true';
@@ -20,21 +20,36 @@ const qualifies = (row, now = Date.now()) => {
 async function schema(db) {
   const rows = await db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name IN (${REQUIRED.map(() => '?').join(',')})`)
     .bind(...REQUIRED).all();
-  if (rows.results.length !== REQUIRED.length) throw new Error('Run truck name-wall migrations through 004_truck_paid_vip_names.sql before enabling the wall.');
+  if (rows.results.length !== REQUIRED.length) throw new Error('Run truck name-wall migrations through 015_truck_owner_confirmed_names.sql before enabling the wall.');
 }
 async function state(db) { return db.prepare('SELECT * FROM name_wall_state WHERE id=1').first(); }
 async function paidVipRows(db) {
-  const {results}=await db.prepare(`SELECT p.first_paid_at,p.display_name,
+  const {results}=await db.prepare(`SELECT p.first_paid_at,p.display_name,p.discord_id,
     t.display_name AS chosen_name,t.name_set_at,o.user_id AS hidden,
     ROW_NUMBER() OVER (ORDER BY p.first_paid_at,p.customer_id) AS ordinal
     FROM wall_paid_vips p
     LEFT JOIN referral_tiers t ON t.user_id=p.discord_id
     LEFT JOIN name_wall_optout o ON o.user_id=p.discord_id
     ORDER BY p.first_paid_at DESC,p.customer_id DESC`).all();
-  // Current paid VIPs appear by Discord display name unless they used /wallhide.
-  return results.map(row=>({name:!row.hidden
-    ?(row.name_set_at?row.chosen_name:row.display_name)||`member #${row.ordinal}`
-    :`member #${row.ordinal}`,firstPaidAt:row.first_paid_at}));
+  // Owner-confirmed names fill unlinked public slots without inventing a
+  // Stripe customer <-> Discord account association. If the count changes,
+  // fall back to anonymous slots until the next verified sync.
+  const unlinked=results.filter(row=>!row.discord_id).length;
+  const linked=new Set(results.map(row=>row.discord_id).filter(Boolean));
+  const aliases=(await db.prepare(`SELECT a.discord_id,a.display_name,o.user_id AS hidden
+    FROM wall_owner_confirmed_names a LEFT JOIN name_wall_optout o ON o.user_id=a.discord_id
+    ORDER BY a.display_name,a.discord_id`).all()).results.filter(row=>!linked.has(row.discord_id));
+  const useAliases=unlinked>0&&aliases.length===unlinked;
+  let aliasIndex=0;
+  return results.map(row=>{
+    if(!row.discord_id&&useAliases){
+      const alias=aliases[aliasIndex++];
+      return {name:alias.hidden?`member #${row.ordinal}`:alias.display_name,firstPaidAt:null};
+    }
+    return {name:!row.hidden
+      ?(row.name_set_at?row.chosen_name:row.display_name)||`member #${row.ordinal}`
+      :`member #${row.ordinal}`,firstPaidAt:row.first_paid_at};
+  });
 }
 async function snapshot(db) {
   const current = await state(db);
@@ -63,6 +78,15 @@ async function reconcile(db, input, now = new Date()) {
       throw new Error('Invalid or duplicate paid VIP source row.');
     ids.add(row.customerId);
   }
+  if(Array.isArray(input.ownerConfirmedNames)) {
+    if(input.ownerConfirmedNames.length>10) throw new Error('Too many owner-confirmed public names.');
+    const aliases=new Set();
+    for(const alias of input.ownerConfirmedNames) {
+      if(!/^\d{17,20}$/.test(alias.discordId||'')||aliases.has(alias.discordId)) throw new Error('Invalid owner-confirmed Discord ID.');
+      aliases.add(alias.discordId);
+      safeName(alias.displayName);
+    }
+  }
   for(const row of input.activePaidMembers) {
     let displayName=null;
     try {if(row.displayName) displayName=safeName(row.displayName);} catch { /* never publish an unsafe Discord name */ }
@@ -73,6 +97,11 @@ async function reconcile(db, input, now = new Date()) {
   }
   if (ids.size) await db.prepare(`DELETE FROM wall_paid_vips WHERE customer_id NOT IN (${[...ids].map(()=>'?').join(',')})`).bind(...ids).run();
   else await db.prepare('DELETE FROM wall_paid_vips').run();
+  if(Array.isArray(input.ownerConfirmedNames)) {
+    await db.prepare('DELETE FROM wall_owner_confirmed_names').run();
+    for(const alias of input.ownerConfirmedNames) await db.prepare('INSERT INTO wall_owner_confirmed_names VALUES(?,?,?)')
+      .bind(alias.discordId,safeName(alias.displayName),now.toISOString()).run();
+  }
   const changed = [];
   for (const row of input.referrals || []) {
     if (!/^cus_[A-Za-z0-9]+$/.test(row.customerId || '') || !/^\d{17,20}$/.test(row.referrerId || '') || Date.parse(row.createdAt) < started) continue;

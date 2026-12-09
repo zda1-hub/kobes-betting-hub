@@ -68,7 +68,7 @@
     if (!nodes.vip) return;
     nodes.vip.hidden = false;
     const headline = nodes.vip.querySelector('[data-free-pick-vip-headline]');
-    if (headline && !revealedPick) headline.textContent = 'No free pick today. VIP members get Kobe-reviewed picks, writeups, Discord, and arb alerts.';
+    if (headline && !revealedPick) headline.textContent = 'No free pick today. VIP members get Kobe-reviewed picks, writeups, and Discord.';
     const clock = nodes.vip.querySelector('[data-free-pick-countdown]');
     const offer = nodes.vip.querySelector('p');
     if (offer) offer.textContent = '2 days free, then $32.99/month until canceled. Cancel before the trial ends to avoid the first charge.';
