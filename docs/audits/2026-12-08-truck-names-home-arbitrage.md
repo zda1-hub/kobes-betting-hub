@@ -14,4 +14,6 @@ Release state: local only until migration and Worker/site deployments complete. 
 
 ## Follow-up verification
 
-Pending.
+PR #546 merged as c020374 on December 8 MST. Production D1 accepted migration 015 before the publisher Worker deployed as version 15e9e797. The Render truck cron deployed the same merge, completed its 04:40 UTC run, and synchronized the owner-confirmed aliases. The public wall API returned spot 11, 11 paid names, Asalz and n4s, and a 04:40:28 UTC verification timestamp. This confirms display names, not Stripe customer-to-Discord identity mapping.
+
+The Cloudflare site Worker deployed as version 23e1b369. Live homepage HTML no longer contains arbitrage or arb-alert text. Live Chromium at 320px, 390px and 1440px opened the inline membership scene with zero arbitrage text and no horizontal overflow. The live `/truck` page rendered spot 11 of 200 and all 11 names at the same widths. The public domain uses the Cloudflare site Worker; the GitHub Pages workflow also succeeded but does not serve the custom domain.
