@@ -16,6 +16,6 @@ test('renders a vertical clip while preserving its audio',async()=>{
   const result=await renderBettingMeme({inputPath:input,outputPath:output,hook:'When the last leg hits',punchline:'Profit: twelve bucks'});
   assert.equal(result.status,'rendered'); assert.ok((await fs.stat(output)).size>0);
   const probe=spawnSync(ffmpeg,['-hide_banner','-i',output],{encoding:'utf8'});
-  assert.match(probe.stderr,/1080x1920/); assert.match(probe.stderr,/Audio:/);
+  assert.match(probe.stderr,/720x1280/); assert.match(probe.stderr,/Audio:/);
  } finally {await fs.rm(dir,{recursive:true,force:true});}
 });

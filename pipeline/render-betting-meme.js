@@ -31,15 +31,17 @@ async function renderBettingMeme({inputPath,outputPath,hook,punchline=''}) {
   const probe=spawnSync(ffmpeg,['-hide_banner','-i',inputPath],{encoding:'utf8',maxBuffer:1024*1024});
   const video=probe.stderr?.match(/Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/);
   if(!video) throw new Error('Input video dimensions unavailable');
+  const duration=probe.stderr?.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if(!duration || (+duration[1]*3600 + +duration[2]*60 + +duration[3])>60) throw new Error('Source video duration unavailable or over 60 seconds');
   const svg=overlaySvg(hook,punchline,{width:Number(video[1]),height:Number(video[2])}); const dir=await fs.mkdtemp(path.join(os.tmpdir(),'kbh-meme-'));
   const staged=path.join(path.dirname(outputPath),`.kbh-meme-${randomUUID()}.mp4`);
   try {
-    const overlay=path.join(dir,'overlay.png'); await sharp(Buffer.from(svg)).png().toFile(overlay);
-    const filter='[0:v]scale=1080:1180:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,setsar=1[base];[base][1:v]overlay=0:0:shortest=1[v]';
-    const args=['-hide_banner','-loglevel','error','-nostdin','-n','-i',inputPath,'-loop','1','-i',overlay,'-filter_complex',filter,'-map','[v]','-map','0:a?','-c:v','libx264','-preset','fast','-crf','21','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','-shortest',staged];
-    await new Promise((resolve,reject)=>{const child=spawn(ffmpeg,args,{stdio:'ignore'});child.once('error',()=>reject(new Error('Video renderer unavailable')));child.once('exit',code=>code===0?resolve():reject(new Error('Video render failed')));});
+    const overlay=path.join(dir,'overlay.png'); await sharp(Buffer.from(svg)).resize(720,1280).png().toFile(overlay);
+    const filter='[0:v]scale=720:786:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1[base];[base][1:v]overlay=0:0:shortest=1[v]';
+    const args=['-hide_banner','-loglevel','error','-nostdin','-n','-threads','1','-i',inputPath,'-loop','1','-i',overlay,'-filter_complex_threads','1','-filter_complex',filter,'-map','[v]','-map','0:a?','-c:v','libx264','-threads','1','-preset','ultrafast','-crf','24','-pix_fmt','yuv420p','-r','24','-c:a','aac','-movflags','+faststart','-shortest',staged];
+    await new Promise((resolve,reject)=>{const child=spawn(ffmpeg,args,{stdio:'ignore'});let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve();};const timer=setTimeout(()=>{child.kill('SIGKILL');finish(new Error('Video render timed out'));},120000);child.once('error',()=>finish(new Error('Video renderer unavailable')));child.once('exit',code=>finish(code===0?null:new Error('Video render failed')));});
     await fs.link(staged,outputPath);
-    return {outputPath,width:1080,height:1920,audio:'preserved if present',status:'rendered'};
+    return {outputPath,width:720,height:1280,audio:'preserved if present',status:'rendered'};
   } finally {await fs.rm(staged,{force:true}); await fs.rm(dir,{recursive:true,force:true});}
 }
 module.exports={wrapText,overlaySvg,renderBettingMeme};
