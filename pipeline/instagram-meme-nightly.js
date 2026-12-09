@@ -40,13 +40,19 @@ async function runNightly({ env = process.env, now = new Date(), query, readFile
     throw new Error('Instagram discovery failed; no credentials or provider responses logged');
   }
 }
-function startNightly({ env = process.env, query, log = console } = {}) {
+function startNightly({ env = process.env, query, reviewBatch, log = console } = {}) {
   if (!enabled(env)) { log.info?.('Instagram meme discovery is disabled or missing its credential.'); return null; }
   const tick = async () => {
     const now = new Date();
-    if (phoenixHour(now) !== 23) return;
-    try { log.info?.('Instagram meme discovery:', await runNightly({ env, now, query })); }
-    catch (error) { log.error?.(error.message); }
+    const day=phoenixDate(now);
+    if (phoenixHour(now) !== 23 && env.INSTAGRAM_MEME_STARTUP_DATE !== day) return;
+    try {
+      log.info?.('Instagram meme discovery:', await runNightly({ env, now, query }));
+      if (env.INSTAGRAM_MEME_AUTO_REVIEW_ENABLED === 'true' && typeof reviewBatch === 'function') {
+        const rows=await query("SELECT report FROM instagram_meme_discovery_runs WHERE phoenix_date=$1 AND status IN ('complete','partial')",[day]);
+        if (rows?.rows?.[0]?.report) log.info?.('Instagram meme private review:', await reviewBatch(rows.rows[0].report,day));
+      }
+    } catch (error) { log.error?.(error.message); }
   };
   void tick();
   return setInterval(() => void tick(), 5 * 60 * 1000);

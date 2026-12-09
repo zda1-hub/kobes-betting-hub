@@ -127,6 +127,7 @@ const { alreadyPublishedTrend, generateTrendReport, markTrendPublished, reportEm
 const { enrichPacket } = require('../pipeline/enrich-pick');
 const { recoverHeldMonitoredXApprovals, runCollector } = require('../pipeline/collect-x');
 const { startNightly: startInstagramMemeDiscovery } = require('../pipeline/instagram-meme-nightly');
+const { runMemeBatch } = require('../pipeline/instagram-meme-batch');
 const { sendMemeReview, decideMemeReview } = require('../pipeline/instagram-meme-reviews');
 const { parseMemeReviewButton } = require('./lib/instagram-meme-review');
 const { attachDiscordRestAudit, auditedFetch, recordDiscordPreResponseFailure } = require('../pipeline/api-client');
@@ -3709,7 +3710,15 @@ async function refreshTrendsLauncher(readyClient) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
-  instagramMemeDiscoveryTimer = startInstagramMemeDiscovery({ query: auditQuery });
+  instagramMemeDiscoveryTimer = startInstagramMemeDiscovery({ query: auditQuery, reviewBatch: async (report,day) => {
+    if (!socialPostApprovalChannelId || socialPostApprovalChannelId === pickApprovalChannelId) throw new Error('Private social review channel is not configured.');
+    const channel=await readyClient.channels.fetch(socialPostApprovalChannelId,{force:true});
+    const vipRole=channel?.guild?.roles?.cache?.get(recapWorkflow.website_vip_role_id);
+    if (!channel?.isTextBased() || channel.guildId!==process.env.DISCORD_GUILD_ID ||
+        channel.permissionsFor(channel.guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel) ||
+        (vipRole && channel.permissionsFor(vipRole)?.has(PermissionFlagsBits.ViewChannel))) throw new Error('Configured social review channel is not private.');
+    return runMemeBatch({report,day,query:auditQuery,channel,submittedBy:readyClient.user.id});
+  } });
   if (truckWall.live(process.env)) {
     const guild=readyClient.guilds.cache.get(process.env.DISCORD_GUILD_ID);
     if (guild) {
