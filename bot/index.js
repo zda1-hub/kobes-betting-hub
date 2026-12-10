@@ -42,6 +42,7 @@ const { buildPickEmbed, listFromEnv } = require('./lib/pick');
 const { buildLogRecapEmbeds, isPublishedRow, recapRows } = require('./lib/recap');
 const { buildCapperRecap } = require('./lib/capper-recap');
 const { MARKER: DAILY_HIGHLIGHT_MARKER, buildDailyHighlight, payload: dailyHighlightPayload,
+  heldPayload: dailyHighlightHeldPayload,
   parseButton: parseDailyHighlightButton, previousArizonaDate } = require('./lib/daily-highlight');
 const { createRecapApprovals, recapApprovalGroups } = require('./lib/recap-approvals');
 const { reviewWindow } = require('./lib/recap-schedule');
@@ -482,6 +483,8 @@ async function prepareDailyHighlightDraft() {
     if (draft.status !== 'READY') {
       if (dailyHighlightHeldLogDate !== date) console.log(`Daily social highlight held for ${date}: ${draft.status}; ${draft.published} published individual plays in the 7-day window.`);
       dailyHighlightHeldLogDate = date;
+      const message = await channel.send(dailyHighlightHeldPayload(draft));
+      console.log(`Private daily highlight hold receipt sent for ${date}: ${message.url}`);
       return;
     }
     const message = await channel.send(dailyHighlightPayload(draft));

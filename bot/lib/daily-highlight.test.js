@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildDailyHighlight, payload, parseButton, previousArizonaDate } = require('./daily-highlight');
+const { buildDailyHighlight, payload, heldPayload, parseButton, previousArizonaDate } = require('./daily-highlight');
 
 function row(index, result = 'W', source = 'PropFarmHQ', date = '2026-12-09') {
   return { pick_id: `pick-${index}`, operating_date: date, wager_scope: 'individual',
@@ -40,7 +40,10 @@ test('a missing grade, source, duplicate or outside-window row cannot inflate a 
 
 test('incomplete source and weak source receive no eye-opening announcement', () => {
   const rows = Array.from({ length: 10 }, (_, index) => row(index + 1, index < 6 ? 'W' : 'L'));
-  assert.equal(buildDailyHighlight(rows, '2026-12-09').status, 'NO_VERIFIED_STANDOUT');
+  const held = buildDailyHighlight(rows, '2026-12-09');
+  assert.equal(held.status, 'NO_VERIFIED_STANDOUT');
+  assert.equal(heldPayload(held).components.length, 0);
+  assert.match(heldPayload(held).embeds[0].footer.text, /2026-12-09 held$/);
   rows[0].result = 'PENDING';
   assert.equal(buildDailyHighlight(rows, '2026-12-09').status, 'NO_VERIFIED_STANDOUT');
 });
