@@ -41,6 +41,8 @@ const { researchNbaCombo, formatNbaCombo } = require('./trends/nba-combo-researc
 const { buildPickEmbed, listFromEnv } = require('./lib/pick');
 const { buildLogRecapEmbeds, isPublishedRow, recapRows } = require('./lib/recap');
 const { buildCapperRecap } = require('./lib/capper-recap');
+const { MARKER: DAILY_HIGHLIGHT_MARKER, buildDailyHighlight, payload: dailyHighlightPayload,
+  parseButton: parseDailyHighlightButton, previousArizonaDate } = require('./lib/daily-highlight');
 const { createRecapApprovals, recapApprovalGroups } = require('./lib/recap-approvals');
 const { reviewWindow } = require('./lib/recap-schedule');
 const recapWorkflow = require('../data/recap-workflow.json');
@@ -313,6 +315,8 @@ const freePickResultReviewerIds = freePickResultApprovalUserIds();
 const calendarApproverIds = new Set(['1209660006383755265', '832944927884312606']);
 const calendarEducationDecisionsInFlight = new Set();
 const calendarEditorialDecisionsInFlight = new Set();
+let dailyHighlightInProgress = false;
+let dailyHighlightHeldLogDate = null;
 let instagramMemeDiscoveryTimer;
 
 async function submitApprovedCalendar({ slot, xText, bytes, approvedBy, evidence, triggerType }) {
@@ -440,6 +444,49 @@ async function prepareCalendarEditorialCards() {
     prepared++;
   }
   return { prepared, existing, channelId: channel.id, ids: drafts.map(draft => draft.slot.id) };
+}
+
+async function prepareDailyHighlightDraft() {
+  if (dailyHighlightInProgress || process.env.DAILY_HIGHLIGHT_DRAFTS_ENABLED === 'false') return;
+  const at = process.env.DAILY_HIGHLIGHT_DRAFT_AT || '07:30';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error('DAILY_HIGHLIGHT_DRAFT_AT must be HH:MM Arizona time.');
+  if (arizonaTimeNow() < at) return;
+  dailyHighlightInProgress = true;
+  try {
+    if (!socialPostApprovalChannelId) throw new Error('SOCIAL_POST_APPROVAL_CHANNEL_ID is required for daily highlight drafts.');
+    const channel = await client.channels.fetch(socialPostApprovalChannelId, { force: true });
+    if (!channel?.isTextBased() || channel.guildId !== process.env.DISCORD_GUILD_ID || !/approval/i.test(channel.name || ''))
+      throw new Error('Daily highlights need the configured private social approval channel.');
+    const everyone = channel.guild.roles.everyone;
+    const websiteVip = channel.guild.roles.cache.get(recapWorkflow.website_vip_role_id);
+    if (channel.permissionsFor(everyone)?.has(PermissionFlagsBits.ViewChannel)
+      || (websiteVip && channel.permissionsFor(websiteVip)?.has(PermissionFlagsBits.ViewChannel)))
+      throw new Error('Daily highlight review channel must not be visible to members.');
+    const permissions = channel.permissionsFor(client.user);
+    if (![PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks,
+      PermissionFlagsBits.ReadMessageHistory].every(flag => permissions?.has(flag)))
+      throw new Error('Kobe Bot lacks daily highlight draft permissions.');
+    const date = previousArizonaDate();
+    const markers = await calendarReviewMessages(channel, DAILY_HIGHLIGHT_MARKER);
+    if ([...markers.keys()].some(marker => marker.startsWith(`${DAILY_HIGHLIGHT_MARKER} ${date} `))) return;
+    const rows = await readPickLog();
+    const start = new Date(Date.parse(`${date}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+    const windowRows = [];
+    for (let day = start; day <= date; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+      const result = await gradeWagerRows({ rows, date: day, root: reviewQueueRoot,
+        file: path.join(path.dirname(pickLogPath()), `wager-results-${day}.json`),
+        grade: async () => ({ status: 'PENDING', reason: 'Daily highlight only reads existing verified grades.' }) });
+      windowRows.push(...result.rows);
+    }
+    const draft = buildDailyHighlight(windowRows, date);
+    if (draft.status !== 'READY') {
+      if (dailyHighlightHeldLogDate !== date) console.log(`Daily social highlight held for ${date}: ${draft.status}; ${draft.published} published individual plays in the 7-day window.`);
+      dailyHighlightHeldLogDate = date;
+      return;
+    }
+    const message = await channel.send(dailyHighlightPayload(draft));
+    console.log(`Private daily social highlight draft sent for ${date}: ${message.url}`);
+  } finally { dailyHighlightInProgress = false; }
 }
 const reviewQueueRoot = reviewQueuePath();
 const writeupFreeMirrorRoot = path.join(path.dirname(pickLogPath()), 'writeup-free-mirrors');
@@ -3778,6 +3825,9 @@ client.once(Events.ClientReady, async (readyClient) => {
   setInterval(() => void prepareCalendarEditorialCards()
     .then(receipt => { if (receipt.prepared) console.log('Private editorial calendar draft receipts:', JSON.stringify(receipt)); })
     .catch(error => console.error('Private editorial calendar drafts need attention:', error.message)), 6 * 60 * 60 * 1000);
+  void prepareDailyHighlightDraft().catch(error => console.error('Private daily highlight draft needs attention:', error.message));
+  setInterval(() => void prepareDailyHighlightDraft()
+    .catch(error => console.error('Private daily highlight draft needs attention:', error.message)), 60 * 60 * 1000);
   void clarifyStartHereArbitrage(readyClient).catch(error => console.error('Start-here wording update needs attention:', error.message));
   if (discordJoinAttribution) {
     const guild = process.env.DISCORD_GUILD_ID ? readyClient.guilds.cache.get(process.env.DISCORD_GUILD_ID) : null;
@@ -3987,6 +4037,24 @@ async function registerCommandsOnStart() {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  const highlightButton = interaction.isButton() ? parseDailyHighlightButton(interaction.customId) : null;
+  if (highlightButton) {
+    if (interaction.guildId !== process.env.DISCORD_GUILD_ID || interaction.channelId !== socialPostApprovalChannelId
+      || !calendarApproverIds.has(interaction.user.id)) {
+      await interaction.reply({ content: 'Only Kobe or Zakai can decide this private draft.', flags: 64 });
+      return;
+    }
+    await interaction.deferUpdate();
+    try {
+      const current = await interaction.channel.messages.fetch(interaction.message.id);
+      if (current.author.id !== client.user.id
+        || current.embeds?.[0]?.footer?.text !== `${DAILY_HIGHLIGHT_MARKER} ${highlightButton.date} ${highlightButton.digest}`
+        || !current.components?.length) throw new Error('This daily highlight card is stale or already decided.');
+      const decision = highlightButton.action === 'approve' ? `approved by <@${interaction.user.id}> for manual announcement` : `passed by <@${interaction.user.id}>`;
+      await current.edit({ content: `Daily highlight ${decision}. Nothing was auto-posted.`, components: [], allowedMentions: { parse: [] } });
+    } catch (error) { await interaction.followUp({ content: error.message, flags: 64 }); }
+    return;
+  }
   if (interaction.isChatInputCommand() && interaction.commandName === 'meme-review') {
     await interaction.deferReply({ flags:64 });
     try {
