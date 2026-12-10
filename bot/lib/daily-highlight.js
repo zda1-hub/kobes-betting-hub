@@ -70,9 +70,17 @@ function payload(draft, decision = null) {
     ] }] };
 }
 
+function heldPayload(draft) {
+  return { allowedMentions: { parse: [] },
+    content: 'Daily best-stats check complete. No announcement copy is ready; the general recap still runs separately.',
+    embeds: [{ color: 0x606b7d, title: `Best-stats check · ${draft.startDate}–${draft.endDate} MST`,
+      description: 'No source met the verified standout rule today. A source needs at least 10 settled decisions, 70% wins, and verified final results for every distinct published wager in this window. Pending results are never presented as wins.',
+      footer: { text: `${MARKER} ${draft.endDate} held` } }], components: [] };
+}
+
 function parseButton(id) {
   const match = /^daily-highlight:(approve|pass):(\d{4}-\d{2}-\d{2}):([a-f0-9]{16})$/.exec(id || '');
   return match && { action: match[1], date: match[2], digest: match[3] };
 }
 
-module.exports = { MARKER, buildDailyHighlight, payload, parseButton, previousArizonaDate };
+module.exports = { MARKER, buildDailyHighlight, payload, heldPayload, parseButton, previousArizonaDate };
