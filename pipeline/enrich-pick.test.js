@@ -42,3 +42,15 @@ test('Telegram extraction considers visible source credit without using the rela
   assert.match(prompt,/Post author signature: Kleos/);
   assert.match(prompt,/CAPPERS FREE is the relay channel, not the capper/);
 });
+
+test('only PropFarmHQ and MySpariEdge request labeled source prices and percentages', () => {
+  const ordinary = extractionRequest(packet, {});
+  for (const handle of ['PropFarmHQ', 'MySpariEdge']) {
+    const targeted = extractionRequest({ source: { ...packet.source, handle } }, {});
+    assert.match(targeted.requestBody.input[0].content[0].text, /fair odds are not a bookmaker quote/);
+    assert.match(targeted.promptVersion, /source-metrics-v1$/);
+    assert.equal(targeted.requestBody.input[0].content[0].text.includes('Put odds_american only when an offered'), true);
+  }
+  assert.doesNotMatch(ordinary.requestBody.input[0].content[0].text, /fair odds are not a bookmaker quote/);
+  assert.doesNotMatch(ordinary.promptVersion, /source-metrics-v1$/);
+});

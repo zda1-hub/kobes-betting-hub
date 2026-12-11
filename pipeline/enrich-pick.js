@@ -14,6 +14,7 @@ const {
   usageFromResponse
 } = require('./audit-store');
 const { auditedFetch } = require('./api-client');
+const { supported: preservesSourceMetrics } = require('../bot/lib/source-reported-metrics');
 
 const ROOT = path.join(__dirname, '..');
 const QUEUE_ROOT = path.join(ROOT, 'data', 'monitoring', 'x', 'review-queue');
@@ -113,6 +114,9 @@ function sourceContent(packet, imageDetail = configuredImageDetail()) {
     'For a multi-game card or parlay, put the exact matchup for each play in that play’s event field (for example, "Eastern Michigan @ Michigan State"). Do not use a generic title such as "CFB Lotto" as the event for every play.',
     'source_claims must contain only short, concrete claims that are explicitly visible in the post text or image. Copy the claim faithfully; do not calculate, update, complete, paraphrase into a stronger claim, or add any statistic from memory or outside knowledge. Omit any claim that is not visibly present.',
     'Each plays entry must have its own source_claims array containing ONLY claims explicitly belonging to that exact player, market, and matchup. Never copy a shared breakdown onto every play. Resolve pronouns only within that play’s own source section. Leave ambiguous or unassigned claims out of every play; an empty array is correct when the source has no analysis for that play. Do not attach Josh Allen passing analysis to Jahmyr Gibbs carries or DJ Moore receiving yards.',
+    ...(preservesSourceMetrics(packet) ? [
+      'For this source only, preserve every legible source-posted bookmaker price, model probability, fair odds, edge percentage, and hit-rate fraction/period in that exact play’s source_claims. Keep the original label for each; fair odds are not a bookmaker quote. Put odds_american only when an offered/book price is explicit, never from fair odds. Do not calculate an edge or a hit rate.'
+    ] : []),
     'Never use web search or any outside source for this extraction. Do not add ESPN, league, team, sportsbook, news, or other third-party statistics, citations, source names, or URLs.',
     'Use an empty string for an unknown single field. Put uncertainty in missing_or_ambiguous.',
     'This is source extraction only, not research, advice, or verification.',
@@ -134,7 +138,7 @@ function sourceContent(packet, imageDetail = configuredImageDetail()) {
 
 function extractionRequest(packet, env = process.env) {
   const model = env.OPENAI_PICK_ANALYSIS_MODEL || 'gpt-5.6-luna';
-  const promptVersion = env.OPENAI_PICK_PROMPT_VERSION || DEFAULT_PROMPT_VERSION;
+  const promptVersion = `${env.OPENAI_PICK_PROMPT_VERSION || DEFAULT_PROMPT_VERSION}${preservesSourceMetrics(packet) ? ':source-metrics-v1' : ''}`;
   const imageDetail = configuredImageDetail(env);
   const requestBody = {
     model,

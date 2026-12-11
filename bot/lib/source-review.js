@@ -3,6 +3,7 @@ const { ButtonStyle, ComponentType } = require('discord.js');
 const crypto = require('node:crypto');
 const { isLegacySplit, legacyClaimAllowed } = require('./play-evidence');
 const { isRetrospectivePropsList } = require('./source-intent');
+const { supported: preservesSourceMetrics, sourceMetricLines, ambiguousFairPrice, contradictoryBookPrice } = require('./source-reported-metrics');
 
 const MIN_WRITEUP_EVIDENCE = 4;
 const MAX_WRITEUP_EVIDENCE = 8;
@@ -393,9 +394,13 @@ function writeupDescription(packet) {
   // exact prop terms first, then a blank line, then only relevant reasons.
   const terms = formattedWriteupTerms(packet);
   const evidence = sourceEvidence(packet);
+  const extraction = packet.analysis?.extraction || {};
+  const plays = Array.isArray(extraction.plays) && extraction.plays.length ? extraction.plays : [extraction];
+  const metrics = preservesSourceMetrics(packet) ? plays.flatMap(play => sourceMetricLines(packet, play)) : [];
   return [
     ...terms,
-    ...(evidence.length ? ['', ...evidence.map((claim) => `- ${claim}`)] : [])
+    ...(evidence.length ? ['', ...evidence.map((claim) => `- ${claim}`)] : []),
+    ...(metrics.length ? ['', ...metrics.map(line => `- ${line}`)] : [])
   ].join('\n');
 }
 
@@ -504,6 +509,18 @@ function assertPublishableExtraction(packet) {
     throw new Error('The play is not clearly visible, so this card cannot be published automatically.');
   }
   const plays = visiblePlays(packet);
+  if (preservesSourceMetrics(packet)) {
+    const extracted = extraction.plays?.length ? extraction.plays : [extraction];
+    if (extracted.some(play => !String(play.selection || '').trim())) {
+      throw new Error('Every source metric needs an identified play. Hold for source review.');
+    }
+    if (extracted.some(play => ambiguousFairPrice(packet, play))) {
+      throw new Error('The extracted price matches source fair odds but no bookmaker quote is shown. Hold for price review.');
+    }
+    if (extracted.some(play => contradictoryBookPrice(packet, play))) {
+      throw new Error('The extracted price conflicts with the source bookmaker quote. Hold for price review.');
+    }
+  }
   if (plays.some((play) => !/[A-Za-z]/.test(play.selection))) {
     throw new Error('The source shows a price without the selection it belongs to. Hold this card for source review.');
   }
@@ -551,13 +568,18 @@ function buildSourcePickEmbed(packet, destinationLabel) {
     color: destinationLabel === 'FREE PICK' ? 0x2B90D9 : 0xD4AF37
   };
 
-  // Exclusives stay exactly as Kobe requested: capper name, visible bets and
-  // units, with no image or added analysis.
+  // Other exclusives remain exactly as Kobe requested: capper name, visible
+  // bets and units. The two requested source accounts also keep their own
+  // labeled price/model/hit-rate details on the same approved member card.
   if (termsOnly) {
-    // Private exclusive cards deliberately mirror the eventual exclusive
-    // post: capper name, then exact bets/stakes. No source image, analysis,
-    // confidence score, or extra operational wording belongs here.
-    embed.description = [sourceCapperName(packet), ...terms.map((term) => `• ${term}`)].filter(Boolean).join('\n');
+    // Private review cards deliberately mirror the eventual member post.
+    // Never carry the original source image or invented confidence wording.
+    const extraction = packet.analysis?.extraction || {};
+    const extracted = extraction.plays?.length ? extraction.plays : [extraction];
+    const renderedTerms = preservesSourceMetrics(packet)
+      ? terms.flatMap((term, index) => [`• ${term}`, ...sourceMetricLines(packet, extracted[index]).map(line => `  ${line}`)])
+      : terms.map(term => `• ${term}`);
+    embed.description = [sourceCapperName(packet), ...renderedTerms].filter(Boolean).join('\n');
   } else {
     // Kobe's writeup layout: player prop, plain factual bullet points, and an
     // optional approved player image below it.
@@ -566,6 +588,9 @@ function buildSourcePickEmbed(packet, destinationLabel) {
     // must be supplied specifically for this approved publication.
     const imageUrl = packet.approval?.image_url;
     if (imageUrl) embed.image = { url: imageUrl };
+  }
+  if (preservesSourceMetrics(packet) && embed.description.length > 4096) {
+    throw new Error('Source metrics exceed the Discord card limit. Hold for review rather than silently dropping them.');
   }
   return embed;
 }

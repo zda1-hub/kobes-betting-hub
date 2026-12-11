@@ -14,6 +14,7 @@ const {
   sourceTerms,
   writeupDescription
 } = require('./source-review');
+const { isolatePlayPacket } = require('./play-evidence');
 
 const packet = {
   source: { handle: 'ExampleSource', media_urls: ['https://example.com/pick.png'] },
@@ -88,6 +89,60 @@ test('keeps the approval card exactly identical to the member post with no sourc
   const memberPost = buildSourcePickEmbed(packet, 'FREE PICK');
   assert.deepEqual(approval, memberPost);
   assert.equal(memberPost.description.includes('original X post'), false);
+});
+
+test('preserves MySpariEdge model, fair, book and edge values on only that play', () => {
+  const source = structuredClone(packet);
+  source.source = { handle: 'MySpariEdge', publish_mode: 'monitored_terms' };
+  source.analysis.extraction.source_capper_name = 'MySpariEdge Model';
+  source.analysis.extraction.plays = [
+    { selection: 'Jaxon Smith-Njigba Anytime TD', player_name: 'Jaxon Smith-Njigba', odds_american: '-175',
+      source_claims: ['Model 54.2%', 'Fair -118', 'Book -175 FanDuel', 'Edge 3.2%'] },
+    { selection: 'CeeDee Lamb Anytime TD', player_name: 'CeeDee Lamb', odds_american: '+115',
+      source_claims: ['Model 47.3%', 'Fair +111', 'Book +115 circasports'] }
+  ];
+  const first = isolatePlayPacket(source, source.analysis.extraction.plays[0]);
+  const approval = buildSourcePickApprovalEmbed(first, 'PAID PICK');
+  assert.deepEqual(approval, buildSourcePickEmbed(first, 'PAID PICK'));
+  assert.match(approval.description, /Jaxon Smith-Njigba Anytime TD -175/);
+  assert.match(approval.description, /source model probability: 54\.2%/);
+  assert.match(approval.description, /source fair odds: -118/);
+  assert.match(approval.description, /source book price: -175/);
+  assert.match(approval.description, /source-reported edge: 3\.2%/);
+  assert.doesNotMatch(approval.description, /47\.3%|\+111|\+115/);
+});
+
+test('preserves PropFarmHQ hit-rate sample and source-posted price without inventing an external quote', () => {
+  const source = structuredClone(packet);
+  source.source = { handle: 'PropFarmHQ', publish_mode: 'monitored_terms' };
+  source.analysis.extraction.source_capper_name = 'PropFarmHQ';
+  source.analysis.extraction.plays = [{ selection: 'Hunter Henry Over 28.5 Receiving Yards',
+    player_name: 'Hunter Henry', odds_american: '', source_claims: ['70% last 10 games', '11/13 home games'] }];
+  const description = buildSourcePickEmbed(source, 'PAID PICK').description;
+  assert.match(description, /source hit rate: 70% last 10 games/);
+  assert.match(description, /source hit rate: 11\/13 home games/);
+  assert.doesNotMatch(description, /2\.01|\+10[0-9]|-1[0-9][0-9]/);
+});
+
+test('holds a fair-only price rather than presenting it as a bookmaker quote', () => {
+  const source = structuredClone(packet);
+  source.source = { handle: 'MySpariEdge', publish_mode: 'monitored_terms' };
+  source.analysis.extraction.source_capper_name = 'MySpariEdge Model';
+  source.analysis.extraction.plays = [{ selection: 'Jaxon Smith-Njigba Anytime TD',
+    player_name: 'Jaxon Smith-Njigba', odds_american: '-118', source_claims: ['Fair -118', 'Model 54.2%'] }];
+  assert.throws(() => buildSourcePickApprovalEmbed(source, 'PAID PICK'), /fair odds but no bookmaker quote/);
+  source.analysis.extraction.plays[0].source_claims.push('Book -175 FanDuel');
+  assert.throws(() => buildSourcePickApprovalEmbed(source, 'PAID PICK'), /conflicts with the source bookmaker quote/);
+});
+
+test('other source cards retain the same text without metric lines', () => {
+  const other = structuredClone(packet);
+  other.source = { handle: 'ExampleSource', publish_mode: 'monitored_terms' };
+  other.analysis.extraction.source_capper_name = 'Example Capper';
+  other.analysis.extraction.plays = [{ selection: 'Hunter Henry Over 28.5 Receiving Yards',
+    player_name: 'Hunter Henry', odds_american: '-110', source_claims: ['70% last 10 games'] }];
+  assert.equal(buildSourcePickEmbed(other, 'PAID PICK').description,
+    '@ExampleSource\n• Hunter Henry Over 28.5 Receiving Yards -110');
 });
 
 test('removes duplicated prop text, timestamps, and promotional source claims', () => {
