@@ -1,7 +1,7 @@
 'use strict';
 
 // Planning only. An item is not publishable until an actual edited video,
-// context-specific betting overlay and a caption exist and Meta accepts it.
+// video-relevant caption, private approval and Meta acceptance exist.
 const DEFAULT_SLOTS = Object.freeze(['09:00','12:00','16:00','19:00']);
 function utcForPhoenix(day, localTime) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d\d:\d\d$/.test(localTime)) throw new Error('Invalid date or time');
