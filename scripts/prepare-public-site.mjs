@@ -1,11 +1,11 @@
 import { checkPublicSeo } from './check-public-seo.mjs';
 import { DISCORD_INVITE_URL } from '../config/discord-invite.mjs';
+import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outputRoot = path.join(projectRoot, '.public-site');
 export const productionMembershipWorkerOrigin = 'https://kobes-betting-hub-checkout.kobedirwin.workers.dev';
 
 const membershipConfigFiles = ['index.html', 'join.html', 'membership.html', 'cancel.html', 'welcome.html', 'admin-analytics.html', 'admin-war-room.html', 'member.html', 'partner.html'];
@@ -111,7 +111,8 @@ const publicFiles = [
   'analytics-integrations.js',
   'meta-pixel.js',
   'x-pixel.js',
-  'hub-slip-backdrop.css',
+  'home-landing.css',
+  '_headers',
   'hub-slip-backdrop.js',
   'slip-layout-fix.css',
   'welcome.html',
@@ -204,6 +205,8 @@ export function useCanonicalPageLinks(source, fileName) {
 
 export async function preparePublicSite({ env = process.env } = {}) {
   const membershipConfig = resolveMembershipConfig(env);
+  // Tests rebuild production assets. Never let them replace staging checkout config.
+  const outputRoot = path.join(projectRoot, membershipConfig.environment === 'staging' ? '.public-site-staging' : '.public-site');
   const invite = new URL(DISCORD_INVITE_URL);
   if (invite.protocol !== 'https:' || invite.hostname !== 'discord.gg' || !/^\/[A-Za-z0-9]+$/.test(invite.pathname)) {
     throw new Error('DISCORD_INVITE_URL must be a direct https://discord.gg/<code> invite.');
@@ -282,6 +285,32 @@ export async function preparePublicSite({ env = process.env } = {}) {
     // A noscript pixel would bypass the visitor's tracking choice.
     await writeFile(outputPath, source);
   }));
+
+  // Reuse the existing local, read-only preview mode on the staging hostname.
+  // Production bundles keep the public publisher origin and their original code.
+  if (membershipConfig.environment === 'staging') {
+    for (const file of ['home-results.js', 'free-pick.js']) {
+      const target = path.join(outputRoot, file);
+      const original = await readFile(target, 'utf8');
+      const preview = original.replace("['localhost',", "['kobes-betting-hub-staging.kobedirwin.workers.dev', 'localhost',");
+      if (preview === original) throw new Error('Missing preview selector in ' + file);
+      await writeFile(target, preview);
+    }
+  }
+
+  // All home styles are same-directory files. Keep authored order and URL bases,
+  // but avoid a separate render-blocking request per shared component.
+  const home = path.join(outputRoot, 'index.html');
+  const markup = await readFile(home, 'utf8');
+  const sheets = [...markup.matchAll(/<link rel="stylesheet" href="\/?([\w-]+\.css)(?:\?[^"]*)?">/g)];
+  if (sheets.length > 1) {
+    const css = (await Promise.all(sheets.map(([, file]) => readFile(path.join(outputRoot, file), 'utf8')))).join('\n');
+    const bundle = 'home-' + createHash('sha256').update(css).digest('hex').slice(0, 12) + '.css';
+    await writeFile(path.join(outputRoot, bundle), css);
+    const html = sheets.reduce((page, [link], index) =>
+      page.replace(link, index === 0 ? '<link rel="stylesheet" href="/' + bundle + '">' : ''), markup);
+    await writeFile(home, html);
+  }
 
   // One source of truth, including environment-specific secure portal config.
   await cp(path.join(outputRoot, 'cancel.html'), path.join(outputRoot, 'managemembership.html'));

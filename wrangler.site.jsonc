@@ -13,8 +13,11 @@
   "env": {
     "staging": {
       "name": "kobes-betting-hub-staging",
+      "main": "cloudflare/site-staging.mjs",
+      "compatibility_flags": ["global_fetch_strictly_public"],
       "assets": {
-        "directory": "./.public-site",
+        "binding": "ASSETS",
+        "directory": "./.public-site-staging",
         "not_found_handling": "404-page",
         "html_handling": "drop-trailing-slash"
       }

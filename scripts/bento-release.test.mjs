@@ -34,7 +34,16 @@ test('built shared navigation and local assets resolve on redesigned public rout
     const html = await read(file);
     assert.match(html, /data-menu-toggle/, file);
     assert.match(html, /src="(?:\.\.\/)?site\.js/, file);
-    assert.match(html, /href="(?:\.\.\/)?site\.css/, file);
+    if (file === 'index.html') {
+      const match = html.match(/href="\/(home-[a-f0-9]{12}\.css)"/);
+      assert.ok(match, 'home gets a fingerprinted stylesheet');
+      assert.equal(html.match(/rel="stylesheet"/g).length, 1);
+      const bundle = await read(match[1]);
+      assert.ok(bundle.includes(await read('site.css')), 'complete shared site CSS is in the home bundle');
+      assert.ok(bundle.includes(await read('home-landing.css')), 'home includes its scoped styles');
+    } else {
+      assert.match(html, /href="(?:\.\.\/)?site\.css/, file);
+    }
     for (const [, target] of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
       if (/^(?:[a-z]+:|\/\/|#)/i.test(target)) continue;
       const pathname = target.split(/[?#]/)[0];
