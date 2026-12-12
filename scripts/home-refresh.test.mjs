@@ -8,7 +8,7 @@ const source = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
 test('home presents one visible heading, the existing join route and the full trial terms', async () => {
   const home = await source('index.html');
   assert.equal(home.match(/<h1\b/g)?.length, 1);
-  assert.match(home, /<h1>Explore sports picks and written analysis in <span>one community<\/span><\/h1>/);
+  assert.match(home, /<h1>Sports betting picks, explained <span>on Discord\.<\/span><\/h1>/);
   assert.match(home, /class="vip-line" href="join.html"/);
   assert.match(home, /class="hero-offer">2 days free, then \$32\.99\/month until canceled</);
   const previews = [...home.matchAll(/<img [^>]*src="([^"]+-preview\.webp)"[^>]*>/g)];
