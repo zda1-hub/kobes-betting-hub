@@ -6,7 +6,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 const { queue, schedule, due, validateItem, forbidden, dayNumber, mstStamp } = require('./road-to-truck-schedule');
 const { renderCard, renderDailyCard } = require('./road-to-truck-card');
-const { run, paidLeaderboard, enabled, processItem, postDaily, sendX } = require('./run-road-to-truck');
+const { run, paidLeaderboard, enabled, processItem, postDaily, sendX, milestoneItem } = require('./run-road-to-truck');
 const { buildDaily, dayFromLaunch, hookForDate } = require('./truck-daily');
 
 test('active X templates fit after verified substitution; retired copy cannot pass', () => {
@@ -71,6 +71,35 @@ test('scheduled X recap passes the committed card bytes and first reply to the p
   assert.equal(payload.first_reply, item.first_reply);
   assert.deepEqual(Buffer.from(payload.image_base64, 'base64'),
     await fs.readFile(path.join(__dirname, '..', item.image)));
+});
+test('milestone uses the verified paid VIP names on an attached X card and a valid first reply', async () => {
+  const calls=[];let posted=null;
+  const env={TRUCK_PUBLISHER_URL:'https://publisher.test',ROAD_TO_TRUCK_SECRET:'test',
+    TRUCK_ASSET_URL:'https://assets.test',TRUCK_ASSET_SECRET:'test',DISCORD_TOKEN:'test',
+    AUDIT_CHANNEL_ID:'123456789012345678'};
+  const item={id:'truck-wall-milestone-10',platform:'x',scheduled_at:new Date().toISOString(),
+    text:'spot 10 of 200 on the road to the cybertruck 🛻 every spot = a name on the truck. 21+ | not a guarantee',
+    first_reply:'get your link here (21+): https://kobesbettinghub.com/refer\nfree discord: https://discord.gg/GVG54wNR3V'};
+  const fetchImpl=async(url,options={})=>{
+    const route=new URL(url).pathname,method=options.method||'GET';calls.push(`${method} ${route}`);
+    if(route.endsWith('/daily'))return Response.json({spot:10,verifiedAt:new Date().toISOString(),
+      wallNames:Array.from({length:10},(_,i)=>`VIP ${i+1}`),topRef:null,topRefCount:0});
+    if(route.endsWith('/x')){posted=JSON.parse(options.body);return Response.json({status:'posted',post_id:'123456789012345679',reply_post_id:'123456789012345680'});}
+    if(route==='/api/v10/channels/123456789012345678')return Response.json({id:'123456789012345678',guild_id:'1215407647155683358',type:0,
+      permission_overwrites:[{id:'1215407647155683358',type:0,deny:'1024'}]});
+    return Response.json({id:'123456789012345681'});
+  };
+  const result=await processItem(env,item,'26-17',{fetchImpl});
+  assert.equal(result.status,'posted');
+  assert.match(posted.first_reply,/discord\.gg\/GVG54wNR3V/);
+  assert.doesNotMatch(posted.first_reply,/\$|\$\{/);
+  assert.equal((await sharp(Buffer.from(posted.image_base64,'base64')).metadata()).width,1080);
+  assert.ok(calls.some(call=>call.startsWith('PUT /assets/road_to_truck/truck-wall-milestone-10-')));
+});
+test('generated milestone first reply resolves the permanent Discord invite without blocked template syntax',()=>{
+  const item=milestoneItem({spot:10,claimed_at:'2026-12-11T22:40:23.097Z'});
+  assert.equal(validateItem(item).first_reply.includes('https://discord.gg/GVG54wNR3V'),true);
+  assert.doesNotMatch(item.first_reply,/\$|\$\{/);
 });
 test('daily series extends beyond day seven and recurring referral source does not repeat within 14 days', () => {
   const items = schedule('2026-11-19', 40);
