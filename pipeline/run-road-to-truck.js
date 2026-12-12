@@ -17,6 +17,11 @@ const NOTIFICATION_LIMIT = 1900;
 
 function publisherUrl(env, action) { return `${String(env.TRUCK_PUBLISHER_URL || '').replace(/\/$/, '')}${AUDIT_PATH}${action}`; }
 function assetUrl(env, date) { return `${String(env.TRUCK_ASSET_URL || '').replace(/\/$/, '')}/assets/road_to_truck/${date}.png`; }
+function milestoneItem(mark) {
+  return {id:`truck-wall-milestone-${mark.spot}`,platform:'x',scheduled_at:mark.claimed_at,
+    text:`spot ${mark.spot} of 200 on the road to the cybertruck 🛻 every spot = a name on the truck. 21+ | not a guarantee`,
+    first_reply:`get your link here (21+): https://kobesbettinghub.com/refer\nfree discord: ${DISCORD_INVITE_URL}`};
+}
 function required(env) {
   for (const name of ['TRUCK_PUBLISHER_URL', 'ROAD_TO_TRUCK_SECRET', 'TRUCK_ASSET_URL', 'TRUCK_ASSET_SECRET', 'DISCORD_TOKEN', 'AUDIT_CHANNEL_ID'])
     if (!env[name]) throw new Error(`Missing ${name}`);
@@ -254,6 +259,21 @@ async function processItem(env, item, record, deps = {}) {
         item={...item,channelId:wall.id,target:'truck_wall'};
       }
     }
+    if (item.platform === 'x' && /^truck-wall-milestone-\d+$/.test(item.id)) {
+      const snapshot=await require('./name-wall-sync').api(env,'daily',null,fetchImpl);
+      if (!Number.isInteger(snapshot.spot) || snapshot.spot < Number(item.id.split('-').at(-1)) ||
+          !Array.isArray(snapshot.wallNames) || snapshot.wallNames.length !== snapshot.spot ||
+          Date.now()-Date.parse(snapshot.verifiedAt)>10*60000)
+        throw new Error('Verified paid VIP count or names unavailable; milestone image held');
+      const date=mstDate(new Date());
+      const card=await renderDailyCard({day:require('./road-to-truck-schedule').dayNumber(date),
+        spot:snapshot.spot,wallNames:snapshot.wallNames,topRef:snapshot.topRefCount>=1?snapshot.topRef:null});
+      const url=assetUrl(env,`${item.id}-${date}`);
+      const uploaded=await fetchImpl(url,{method:'PUT',headers:{authorization:`Bearer ${env.TRUCK_ASSET_SECRET}`,
+        'content-type':'image/png'},body:card.png});
+      if (!uploaded.ok) throw new Error(`Truck milestone card upload failed (${uploaded.status})`);
+      return await sendX(env,item,record,fetchImpl,{png:card.png,url});
+    }
     return item.platform === 'x' ? await sendX(env, item, record, fetchImpl) : await sendDiscord(env, item, text, fetchImpl);
   } catch (error) {
     await alert(env, `${item.id}: ${error.message}`, fetchImpl);
@@ -329,9 +349,11 @@ async function run({ env = process.env, now = new Date(), fetchImpl = fetch, dry
     const {api}=require('./name-wall-sync');
     const milestones=await api(env,'milestones',null,fetchImpl);
     for (const mark of milestones.milestones || []) {
-      const item={id:`truck-wall-milestone-${mark.spot}`,platform:'x',scheduled_at:mark.claimed_at,
-        text:`spot ${mark.spot} of 200 on the road to the cybertruck 🛻 every spot = a name on the truck. 21+ | not a guarantee`,
-        first_reply:'get your link here (21+): https://kobesbettinghub.com/refer\nfree discord: ${DISCORD_INVITE_URL}'};
+      const item=milestoneItem(mark);
+      if (Date.parse(mark.claimed_at)>+now || +now-Date.parse(mark.claimed_at)>2*3600000) {
+        await publisher(env,'skip',{id:item.id,platform:'x',reason:'milestone older than 2 hours'},fetchImpl);
+        continue;
+      }
       results.push({id:item.id,...await processItem(env,item,record,{fetchImpl})});
     }
   }
@@ -359,4 +381,4 @@ if (require.main === module) {
     console.log(result.dryRun ? result.output : JSON.stringify(result));
   }).catch(error => { console.error('Truck scheduler held:', error.message); process.exitCode = 1; });
 }
-module.exports = { run, postWinNudge, paidLeaderboard, enabled, processItem, postDaily, sendDiscord, sendX, show, target };
+module.exports = { run, postWinNudge, paidLeaderboard, enabled, processItem, postDaily, sendDiscord, sendX, show, target, milestoneItem };
