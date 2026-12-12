@@ -12,6 +12,7 @@
   };
   if (!nodes.status || !nodes.form) return;
   const page = document.querySelector('.pick-tile') ? 'home' : 'free-pick';
+  let pickAvailable = false;
   const source = () => window.KBHConsent?.allowed() ? window.KBHAnalytics?.attribution?.last_source || 'direct' : 'direct';
   let sessionId;
   try {
@@ -29,7 +30,7 @@
   const hidePick = () => {
     if (nodes.image) { nodes.image.hidden = true; nodes.image.removeAttribute('src'); }
     if (nodes.textCard) nodes.textCard.hidden = true;
-    if (nodes.placeholder) nodes.placeholder.hidden = false;
+    if (nodes.placeholder) nodes.placeholder.hidden = true;
   };
   const renderPick = (pick, allowHistorical = false) => {
     hidePick();
@@ -60,18 +61,22 @@
     nodes.status.textContent = 'NO PICK TODAY';
     const submitText = nodes.form.querySelector('[data-free-pick-submit-text]');
     if (submitText) submitText.textContent = 'Get future free picks';
-    if (nodes.caption) nodes.caption.textContent = 'You can still join the email list for future picks.';
-    if (nodes.placeholder) nodes.placeholder.textContent = 'Check back for the next free pick.';
+    if (nodes.caption) nodes.caption.textContent = 'No free pick is posted today.';
+    if (nodes.placeholder) {
+      nodes.placeholder.hidden = false;
+      nodes.placeholder.textContent = 'Check back for the next free pick.';
+    }
     if (nodes.noPickCta) nodes.noPickCta.hidden = false;
   };
   const showVip = (revealedPick) => {
     if (!nodes.vip) return;
     nodes.vip.hidden = false;
+    if (nodes.noPickCta) nodes.noPickCta.hidden = true;
     const headline = nodes.vip.querySelector('[data-free-pick-vip-headline]');
     if (headline && !revealedPick) headline.textContent = 'No free pick today. VIP members get Kobe-reviewed picks, writeups, and Discord.';
     const clock = nodes.vip.querySelector('[data-free-pick-countdown]');
     const offer = nodes.vip.querySelector('p');
-    if (offer) offer.textContent = '2 days free, then $32.99/month until canceled. Cancel before the trial ends to avoid the first charge.';
+    if (offer) offer.textContent = '2 days free, then $32.99/month until canceled. Payment method required. Cancel before the trial ends to avoid the first charge.';
     if (clock) clock.remove();
   };
   nodes.vip?.querySelector('[data-free-pick-vip-link]')?.addEventListener('click', () => track('cta_click'));
@@ -90,6 +95,8 @@
     }
   }
   async function initialize() {
+    if (nodes.date) nodes.date.textContent = formatDate(today()) + ' · MST';
+    nodes.status.textContent = 'CHECKING…';
     try {
       const response = await fetch(`${publisher}/free-pick/gate`, { cache: 'no-store' });
       if (!response.ok) throw new Error('Gate status unavailable');
@@ -100,11 +107,10 @@
       hidePick();
       nodes.form.hidden = false;
       nodes.status.textContent = gate.hasPick ? 'EMAIL UNLOCK' : 'NO PICK TODAY';
+      pickAvailable = Boolean(gate.hasPick);
       const submitText = nodes.form.querySelector('[data-free-pick-submit-text]');
       if (submitText) submitText.textContent = gate.hasPick ? 'Unlock today’s pick' : 'Get future free picks';
-      if (nodes.date) nodes.date.textContent = 'Today · MST';
       if (nodes.caption) nodes.caption.textContent = gate.hasPick ? 'Enter your email to unlock today’s pick immediately.' : 'You can still join the email list for future picks.';
-      if (nodes.placeholder) nodes.placeholder.textContent = gate.hasPick ? 'Enter your email to unlock today’s pick.' : 'Check back for the next free pick.';
       if (nodes.noPickCta) nodes.noPickCta.hidden = Boolean(gate.hasPick);
       let viewed = false;
       const observer = new IntersectionObserver(entries => {
@@ -124,7 +130,7 @@
     const button = nodes.form.querySelector('button[type="submit"]');
     const status = nodes.form.querySelector('[data-free-pick-form-status]');
     button.disabled = true;
-    status.textContent = 'Unlocking…';
+    status.textContent = pickAvailable ? 'Unlocking…' : 'Signing up…';
     try {
       const response = await fetch(`${publisher}/free-pick/unlock`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

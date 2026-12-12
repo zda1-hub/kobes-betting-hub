@@ -11,3 +11,6 @@
 .writeup-historical-grid b{font-size:11px;line-height:1.2}
 .writeup-historical-grid strong{font-size:clamp(19px,4vw,28px);line-height:1.1}
 .writeup-historical small{display:block;margin-top:8px;font-size:12px!important;line-height:1.45}
+
+.hub-interior .pick-example a {color:#1b4788;text-decoration:underline!important;text-underline-offset:.15em}
+.hub-interior .pick-example a:focus-visible {outline:3px solid #1b4788;outline-offset:3px}

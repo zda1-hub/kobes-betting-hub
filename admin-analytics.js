@@ -237,13 +237,42 @@ function renderExecutive(d){
   metrics(document.querySelector('[data-current]'),[['Paid subscriptions · now',knownCount(s.activePaid)],['Unpaid trials · now',knownCount(s.activeTrials)],['Entitled subscriptions · now',knownCount(s.entitled)],['Stripe trialing · now',knownCount(s.statusTrialing)],['Paid recurring MRR · now',knownMoney(s.mrrCents)],['Potential trial MRR · now',knownMoney(s.potentialTrialMrrCents)],['New paid today',s.newPaidToday],['Paid cancellations today',s.cancelledToday??'Unavailable'],['Net paid adds today',s.netAddsToday??'Unavailable'],['New paid · last 7 days',s.newPaidLast7]]);
 }
 function renderTarget(d){
-  const s=d.scoreboard;
-  if(!s)return;
-  const remaining=Math.max(0,1000-s.activePaid),deadline=Date.parse('2027-01-01T07:00:00Z');
-  const days=Math.max(1,(deadline-Date.parse(d.generatedAt))/86400000);
-  const avg=s.netAddsLast7===null?null:s.netAddsLast7/7,required=remaining/days;
-  const milestones=[25,50,100,250,500,750,1000].map(goal=>`${goal}${s.activePaid>=goal?' ✓':''}`).join(' · ');
-  metrics(document.querySelector('[data-target]'),[['Remaining',remaining],['Net paid adds · last 7 days',s.netAddsLast7??'Unavailable'],['Average paid adds/day · last 7',avg===null?'Unavailable':avg.toFixed(2)],['Required net adds/day by Dec 31',required.toFixed(2)],['Milestones',milestones]]);
+  const {activePaid,netAddsLast7}=d.scoreboard || {};
+  const goal=1000;
+  const paid=Number.isSafeInteger(activePaid)&&activePaid>=0 ? activePaid : null;
+  const remaining=paid===null ? null : Math.max(0,goal-paid);
+  const net=Number.isSafeInteger(netAddsLast7) ? netAddsLast7 : null;
+  const average=net===null ? null : net/7;
+  // Count complete Phoenix calendar days starting tomorrow. The current day
+  // can still improve the count. At midnight after Jan 31 the window closes.
+  const deadline=Date.parse('2027-02-01T00:00:00-07:00');
+  const asOf=Date.parse(d.generatedAt);
+  const closed=asOf>=deadline;
+  const days=Number.isFinite(asOf) ? Math.max(0,Math.ceil((deadline-asOf)/86400000)-1) : null;
+  const lastDay=days===0 && !closed;
+  const required=days>0 && remaining!==null ? remaining/days : null;
+  const format=value=>value===null ? 'Unavailable' : value.toFixed(2);
+  metrics(document.querySelector('[data-target]'),[
+    ['Active paid now',knownCount(paid)],
+    ['Gap to 1,000',knownCount(remaining)],
+    ['Full days left',knownCount(days)],
+    ['Net adds · last 7 days',knownCount(net)],
+    ['Net per day · last 7',format(average)],
+    closed ? ['Goal window','Ended'] : lastDay ? ['Net needed today',knownCount(remaining)] : ['Net needed per day',format(required)],
+  ]);
+  let note;
+  if(closed)note='The January 31 deadline has passed. The current count may differ from the closing count.';
+  else if(days===null || paid===null)note='The paid count or refresh time is missing. Refresh to check the pace.';
+  else if(!remaining)note='At or above the goal. Keep 1,000 paid subscriptions active through January 31.';
+  else if(lastDay)note='Today is the final day. The window closes at midnight MST.';
+  else if(average===null)note='The seven-day net change is unavailable. The required pace uses the current paid count.';
+  else if(average<required)note='The last seven days fell '+format(required-average)+' net adds per day short of the required pace.';
+  else note='The last seven days met or exceeded the required pace.';
+  document.querySelector('[data-target-note]').textContent=note;
+  const milestones=[25,50,100,250,500,750,goal];
+  const next=milestones.find(value=>value>paid);
+  document.querySelector('[data-target-milestones]').textContent=paid===null || !next || closed ? '' :
+    'Next milestone · '+next.toLocaleString('en-US')+' paid ('+(next-paid)+' more)';
 }
 function renderPaymentAndReferralDetails(d){
   const failed=d.alerts.failedPayments||[];

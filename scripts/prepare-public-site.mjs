@@ -257,7 +257,7 @@ export async function preparePublicSite({ env = process.env } = {}) {
     const withGoogle = withConsent.includes('src="/analytics-integrations.js') ? withConsent : withConsent.replace('</head>', `  <script>window.__KBH_TRACKING_CONFIG__=${JSON.stringify(trackingConfig)}</script>\n  <script src="/analytics-integrations.js?v=20261009-consent-bootstrap"></script>\n</head>`);
     const withAnalytics = withGoogle.includes('src="analytics.js')
       ? withGoogle
-      : withGoogle.replace('</body>', '  <script src="/analytics.js?v=20261116-x-click-through"></script>\n  </body>');
+      : withGoogle.replace('</body>', '  <script src="/analytics.js?v=20261212-plan-events"></script>\n  </body>');
     await writeFile(outputPath, useCanonicalPageLinks(withAnalytics, file));
   }));
 
@@ -289,7 +289,7 @@ export async function preparePublicSite({ env = process.env } = {}) {
   // Reuse the existing local, read-only preview mode on the staging hostname.
   // Production bundles keep the public publisher origin and their original code.
   if (membershipConfig.environment === 'staging') {
-    for (const file of ['home-results.js', 'free-pick.js']) {
+    for (const file of ['home-results.js', 'free-pick.js', 'results.js']) {
       const target = path.join(outputRoot, file);
       const original = await readFile(target, 'utf8');
       const preview = original.replace("['localhost',", "['kobes-betting-hub-staging.kobedirwin.workers.dev', 'localhost',");

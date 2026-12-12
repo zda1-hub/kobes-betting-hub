@@ -56,3 +56,15 @@
 .community-review-row input[type=checkbox]{width:20px;height:20px;flex:none}
 .community-review-row button,[data-community-review-refresh]{max-width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--ink);color:#fff}
 .community-review-row button:disabled{opacity:.6;cursor:wait}
+
+/* Keep the January goal legible inside the report's nested mobile gutters. */
+#growth-target .metric strong { line-height:1.3; font-variant-numeric:tabular-nums }
+#growth-target .metric { display:flex; flex-direction:column; justify-content:space-between; gap:8px }
+#growth-target .metric strong { margin:0 }
+#growth-target [data-target-milestones] { font-weight:600 }
+@media(max-width:375px) {
+  #growth-target .metric-grid { grid-template-columns:minmax(0,1fr) }
+  #growth-target .metric { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:10px }
+  #growth-target .metric strong { font-size:20px }
+  #growth-target .metric strong.metric-status { font-size:14px }
+}

@@ -49,7 +49,11 @@
     memberCard.innerHTML = '<img src="/assets/membership/kbh-vip-user-master-560.webp" srcset="/assets/membership/kbh-vip-user-master-560.webp 560w, /assets/membership/kbh-vip-user-master-1120.webp 1120w" sizes="(max-width:600px) calc(100vw - 32px), 560px" decoding="async" alt="Orange KBH VIP membership card — $32.99/month" width="4200" height="2448"><span>2 days free, then $32.99/month. View membership →</span>';
     landingIntro.after(memberCard, referralBanner);
   }
-  else if (promote) document.querySelector('main')?.prepend(referralBanner);
+  else if (promote) {
+    // Give visitors the answer, pick or pricing first. Keep the existing referral link in the same page.
+    if (main?.hasAttribute('data-referral-after-content')) main.append(referralBanner);
+    else main?.prepend(referralBanner);
+  }
   const checkoutState = new URLSearchParams(location.search).has('checkout');
   let prompted = false;
   let exitDialog, exitOpener;

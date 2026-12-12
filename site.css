@@ -139,3 +139,5 @@ body:not(.home-page) main>.referral-promo-banner span{text-align:left;min-width:
 /* October 10: darker action tone, requested with the membership consolidation. */
 :root{--hub-action:#2459a8}
 .site-header .header-join{background:var(--hub-action)!important}
+
+body:not(.home-page) main[data-referral-after-content] > .referral-promo-banner { margin-block-start:24px }

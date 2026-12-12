@@ -3,23 +3,36 @@
   const start = () => {
   if (initialized) return;
   initialized = true;
-  if (['localhost','127.0.0.1','::1','[::1]'].includes(location.hostname) || location.protocol === 'file:') return;
+  if (['kobes-betting-hub-staging.kobedirwin.workers.dev', 'localhost','127.0.0.1','::1','[::1]'].includes(location.hostname) || location.protocol === 'file:') return;
   const workerOrigin = window.__KBH_MEMBERSHIP_CONFIG__?.workerOrigin || 'https://kobes-betting-hub-checkout.kobedirwin.workers.dev';
   const uuid = /^[0-9a-f-]{36}$/i;
-  const allowedSources = new Set(['discord', 'x', 'kobe_x', 'instagram', 'tiktok', 'youtube', 'facebook', 'meta', 'google', 'email', 'referral', 'affiliate', 'direct', 'other']);
+  const allowedSources = new Set(['discord', 'x', 'kobe_x', 'instagram', 'tiktok', 'youtube', 'facebook', 'meta', 'google', 'bing', 'duckduckgo', 'yahoo', 'brave', 'chatgpt', 'perplexity', 'claude', 'gemini', 'copilot', 'grok', 'email', 'referral', 'affiliate', 'direct', 'other']);
   const clean = (value, limit = 160) => String(value || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, limit);
   const normalizeSource = (value) => {
     const raw = clean(value).toLowerCase();
     if (!raw) return '';
     if (allowedSources.has(raw)) return raw;
     if (/^meta(?:[ _-]?(?:ads?|paid))?$/.test(raw)) return 'meta';
+    // Keep browser and Worker labels in sync. A referrer identifies a site,
+    // never a specific answer, search query, organic placement or purchase.
+    if (/(^|\.)(chatgpt\.com|chat\.openai\.com)$/.test(raw)) return 'chatgpt';
+    if (/(^|\.)perplexity\.ai$/.test(raw)) return 'perplexity';
+    if (/(^|\.)claude\.ai$/.test(raw)) return 'claude';
+    if (/(^|\.)gemini\.google\.com$/.test(raw)) return 'gemini';
+    if (/(^|\.)copilot\.microsoft\.com$/.test(raw)) return 'copilot';
+    if (/(^|\.)grok\.com$/.test(raw)) return 'grok';
+    if (/(^|\.)bing\.com$/.test(raw)) return 'bing';
+    if (/(^|\.)duckduckgo\.com$/.test(raw)) return 'duckduckgo';
+    if (/(^|\.)search\.yahoo\.com$/.test(raw)) return 'yahoo';
+    if (/(^|\.)search\.brave\.com$/.test(raw)) return 'brave';
+    if (/^(?:(?:www|search)\.)?google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})$/.test(raw)) return 'google';
     if (/discord/.test(raw)) return 'discord';
-    if (/^(x|twitter)$/.test(raw) || /(^|\.)x\.com$|twitter\.com|t\.co/.test(raw)) return 'x';
+    if (raw === 'twitter' || /(^|\.)(x\.com|twitter\.com|t\.co)$/.test(raw)) return 'x';
     if (raw === 'ig' || /instagram|(^|\.)ig\.me$/.test(raw)) return 'instagram';
     if (raw === 'tt' || /tiktok|(^|\.)vm\.tiktok\.com$/.test(raw)) return 'tiktok';
     if (raw === 'yt' || /youtube|youtu\.be/.test(raw)) return 'youtube';
     if (raw === 'fb' || /facebook|fb\.com|fb\.me/.test(raw)) return 'facebook';
-    if (/google/.test(raw)) return 'google';
+    if (/^google(?:ads?|[ _-][a-z0-9 _-]+)$/.test(raw)) return 'google';
     if (/mail|newsletter/.test(raw)) return 'email';
     if (/referr/.test(raw)) return 'referral';
     if (/affiliate|creator|partner/.test(raw)) return 'affiliate';
@@ -143,11 +156,17 @@
   const pageKey = pagePath === '/' || pagePath === '/index.html' ? 'home' : pagePath.replace(/^\//, '').replace(/\.html$/, '').replace(/[^a-z0-9]/g, '_');
   const trackedLinks = {
     '.header-join': ['header_join', 'header'],
+    '.landing-intro .vip-line': ['vip_plans', 'hero'],
+    '.landing-intro .intro-discord-icon': ['free_discord', 'hero'],
     '.membership-tile': ['membership_tile', 'home_grid'],
     '.arbitrage-banner': ['arbitrage_explainer', 'home_banner'],
     '[data-free-pick-no-pick-cta] a': ['no_pick_join', 'free_pick'],
     '[data-free-pick-vip-link]': ['free_pick_vip_join', 'free_pick'],
     '[data-free-pick-legacy-cta]': ['free_pick_open', 'free_pick'],
+    // Specific free-pick events above take precedence over these general paths.
+    'main[data-referral-after-content] a[href="/join"]': ['compare_vip', 'content'],
+    'main[data-referral-after-content] a[href="/free-pick"], .membership-overview a[href="/free-pick"]': ['sample_pick', 'content'],
+    'main[data-referral-after-content] a[href^="https://discord.gg/"]': ['free_discord', 'content'],
     '.membership-share .button': ['referral_program', 'join_body'],
     '.membership-manage .button': ['manage_membership', 'join_body'],
   };
@@ -170,8 +189,10 @@
     element.dataset.analyticsId = `${pageKey}_${placement}_${action}`.toLowerCase().replace(/_+/g, '_').slice(0, 80);
     element.dataset.analyticsLocation = placement;
   });
+  // A single button switches between six months and annual. Read its current offer on click.
+  const checkoutId = button => `join_plan_${button.dataset.checkout}${button.hasAttribute('data-referral-button') ? '_referral' : ''}`;
   document.querySelectorAll('[data-checkout]').forEach(button => {
-    button.dataset.analyticsId = `join_plan_${button.dataset.checkout}${button.hasAttribute('data-referral-button') ? '_referral' : ''}`;
+    button.dataset.analyticsId = checkoutId(button);
     button.dataset.analyticsLocation = 'pricing';
   });
   document.addEventListener('click', event => {
@@ -181,7 +202,10 @@
     let destination = null;
     try { if (href) { const url = new URL(href, location.href); destination = url.origin === location.origin ? url.pathname : null; } } catch { /* invalid links are not tracked */ }
     const label = target.getAttribute('aria-label') || target.textContent || '';
-    sendInteraction('cta_click', target.dataset.analyticsId, target.dataset.analyticsLocation || 'unknown', destination, label);
+    let targetId = target.dataset.analyticsId;
+    if (target.dataset.checkout) targetId = checkoutId(target);
+    else if (target.hasAttribute('data-membership-return')) targetId = `${pageKey}_membership_back`;
+    sendInteraction('cta_click', targetId, target.dataset.analyticsLocation || 'unknown', destination, label);
   }, { passive: true, capture: true });
 
   const formDefinitions = [
