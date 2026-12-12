@@ -789,15 +789,28 @@ function cleanAttribution(value = {}) {
   const text = (input, maximum = 160) => String(input || '').replace(/[\u0000-\u001f]/g, '').slice(0, maximum);
   const source = input => {
     const raw = text(input).trim().toLowerCase();
-    if (['discord','x','kobe_x','instagram','tiktok','youtube','facebook','meta','google','email','referral','affiliate','direct','other'].includes(raw)) return raw;
+    if (['discord','x','kobe_x','instagram','tiktok','youtube','facebook','meta','google','bing','duckduckgo','yahoo','brave','chatgpt','perplexity','claude','gemini','copilot','grok','email','referral','affiliate','direct','other'].includes(raw)) return raw;
     if (/^meta(?:[ _-]?(?:ads?|paid))?$/.test(raw)) return 'meta';
+    // Keep browser and Worker labels in sync. A referrer identifies a site,
+    // never a specific answer, search query, organic placement or purchase.
+    if (/(^|\.)(chatgpt\.com|chat\.openai\.com)$/.test(raw)) return 'chatgpt';
+    if (/(^|\.)perplexity\.ai$/.test(raw)) return 'perplexity';
+    if (/(^|\.)claude\.ai$/.test(raw)) return 'claude';
+    if (/(^|\.)gemini\.google\.com$/.test(raw)) return 'gemini';
+    if (/(^|\.)copilot\.microsoft\.com$/.test(raw)) return 'copilot';
+    if (/(^|\.)grok\.com$/.test(raw)) return 'grok';
+    if (/(^|\.)bing\.com$/.test(raw)) return 'bing';
+    if (/(^|\.)duckduckgo\.com$/.test(raw)) return 'duckduckgo';
+    if (/(^|\.)search\.yahoo\.com$/.test(raw)) return 'yahoo';
+    if (/(^|\.)search\.brave\.com$/.test(raw)) return 'brave';
+    if (/^(?:(?:www|search)\.)?google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})$/.test(raw)) return 'google';
     if (/discord/.test(raw)) return 'discord';
-    if (/^(x|twitter)$/.test(raw) || /(^|\.)x\.com$|twitter\.com|t\.co/.test(raw)) return 'x';
+    if (raw === 'twitter' || /(^|\.)(x\.com|twitter\.com|t\.co)$/.test(raw)) return 'x';
     if (raw === 'ig' || /instagram|(^|\.)ig\.me$/.test(raw)) return 'instagram';
     if (raw === 'tt' || /tiktok|(^|\.)vm\.tiktok\.com$/.test(raw)) return 'tiktok';
     if (raw === 'yt' || /youtube|youtu\.be/.test(raw)) return 'youtube';
     if (raw === 'fb' || /facebook|fb\.com|fb\.me/.test(raw)) return 'facebook';
-    if (/google/.test(raw)) return 'google';
+    if (/^google(?:ads?|[ _-][a-z0-9 _-]+)$/.test(raw)) return 'google';
     if (/mail|newsletter/.test(raw)) return 'email';
     if (/referr/.test(raw)) return 'referral';
     if (/affiliate|creator|partner/.test(raw)) return 'affiliate';

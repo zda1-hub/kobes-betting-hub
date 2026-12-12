@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../free-pick.js',import.meta.url),'utf8');
-async function flow({image=false,noPick=false,failed=false,trackingFailure=false}={}){
+async function flow({image=false,noPick=false,failed=false,trackingFailure=false,beforeSubmit=false,gateError=false}={}){
   const node=()=>({hidden:true,textContent:'',children:[],setAttribute(name){this[name]=true;},removeAttribute(name){this[name]=false;},replaceChildren(...children){this.children=children;},addEventListener(){},scrollIntoView(){},remove(){}});
   const selectors=['date','caption','status','image','text-card','selection','line','event','reason','placeholder','gate-form','vip','no-pick-cta'];
   const nodes=Object.fromEntries(selectors.map(name=>[`[data-free-pick-${name}]`,node()]));
@@ -21,12 +21,13 @@ async function flow({image=false,noPick=false,failed=false,trackingFailure=false
   if(trackingFailure)window.KBHAnalytics={track(){throw new Error('Analytics unavailable');}};
   const fetch=async(url,options)=>{
     calls.push({url,options});
-    if(url.endsWith('/gate'))return{ok:true,json:async()=>({enabled:true,hasPick:!noPick})};
+    if(url.endsWith('/gate'))return{ok:!gateError,json:async()=>({enabled:true,hasPick:!noPick})};
     if(url.endsWith('/unlock'))return{ok:!failed,json:async()=>failed?{error:'Please try again.'}:{ok:true,hasPick:!noPick,pick:{publishedDate:today,imageUrl:image?'https://kobesbettinghub.com/assets/test.png':null,details:{selection:'Utah -15.5',line:'-15.5',sport:'College football',event:'Kansas @ Utah',reason:'First point • Second point\nThird point'}}}};
     return{ok:true,json:async()=>({ok:true})};
   };
   vm.runInNewContext(source,{window,document,fetch,location:{hostname:'kobesbettinghub.com'},sessionStorage:{getItem(){return 'test-session';},setItem(){}},crypto,Intl,Date,FormData:class{get(name){return {email:'test@example.com',legalAge:'on',consent:'on'}[name]||'';}},IntersectionObserver:class{observe(){} disconnect(){}},matchMedia:()=>({matches:true}),console:{warn(){}}});
   await new Promise(resolve=>setImmediate(resolve));
+  if (beforeSubmit) return {form,submitText,read:key=>nodes['[data-free-pick-'+key+']']};
   await form.submit({preventDefault(){}});
   return{w:{document},calls,form,submit,status};
 }
@@ -57,4 +58,20 @@ test('failed unlock retains a retryable email form without revealing the pick',a
   assert.equal(submit.disabled,false);
   assert.equal(w.document.querySelector('[data-free-pick-text-card]').hidden,true);
   assert.equal(status.textContent,'Please try again.');
+});
+
+test('free pick form distinguishes an available pick, future signup and a service error', async () => {
+  const active = await flow({beforeSubmit:true});
+  assert.equal(active.form.hidden, false);
+  assert.equal(active.read('no-pick-cta').hidden, true);
+  assert.equal(active.submitText.textContent, 'Unlock today’s pick');
+  assert.match(active.read('date').textContent, /MST$/);
+  const empty = await flow({beforeSubmit:true,noPick:true});
+  assert.equal(empty.form.hidden, false);
+  assert.equal(empty.read('no-pick-cta').hidden, false);
+  assert.equal(empty.submitText.textContent, 'Get future free picks');
+  const error = await flow({beforeSubmit:true,gateError:true});
+  assert.equal(error.read('status').textContent, 'UPDATING');
+  assert.equal(error.form.hidden, true);
+  assert.equal(error.read('no-pick-cta').hidden, true);
 });

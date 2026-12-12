@@ -1,0 +1,5 @@
+# Canonical pages on kobesbettinghub.com stay indexable.
+https://kobes-betting-hub-staging.kobedirwin.workers.dev/*
+  X-Robots-Tag: noindex
+https://kobes-betting-hub.kobedirwin.workers.dev/*
+  X-Robots-Tag: noindex
