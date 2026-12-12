@@ -189,8 +189,10 @@
     element.dataset.analyticsId = `${pageKey}_${placement}_${action}`.toLowerCase().replace(/_+/g, '_').slice(0, 80);
     element.dataset.analyticsLocation = placement;
   });
+  // A single button switches between six months and annual. Read its current offer on click.
+  const checkoutId = button => `join_plan_${button.dataset.checkout}${button.hasAttribute('data-referral-button') ? '_referral' : ''}`;
   document.querySelectorAll('[data-checkout]').forEach(button => {
-    button.dataset.analyticsId = `join_plan_${button.dataset.checkout}${button.hasAttribute('data-referral-button') ? '_referral' : ''}`;
+    button.dataset.analyticsId = checkoutId(button);
     button.dataset.analyticsLocation = 'pricing';
   });
   document.addEventListener('click', event => {
@@ -200,7 +202,10 @@
     let destination = null;
     try { if (href) { const url = new URL(href, location.href); destination = url.origin === location.origin ? url.pathname : null; } } catch { /* invalid links are not tracked */ }
     const label = target.getAttribute('aria-label') || target.textContent || '';
-    sendInteraction('cta_click', target.dataset.analyticsId, target.dataset.analyticsLocation || 'unknown', destination, label);
+    let targetId = target.dataset.analyticsId;
+    if (target.dataset.checkout) targetId = checkoutId(target);
+    else if (target.hasAttribute('data-membership-return')) targetId = `${pageKey}_membership_back`;
+    sendInteraction('cta_click', targetId, target.dataset.analyticsLocation || 'unknown', destination, label);
   }, { passive: true, capture: true });
 
   const formDefinitions = [

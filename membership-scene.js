@@ -100,10 +100,28 @@
     for(const child of main.children){if(child===scene)continue;if(!originalHidden.has(child))originalHidden.set(child,child.hidden);child.hidden=true;}
   };
   const restoreHome=()=>{for(const [child,hidden] of originalHidden)child.hidden=hidden;originalHidden.clear();};
-  const align=()=>{
-    const top=scene.getBoundingClientRect().top+scrollY-document.querySelector('.site-header').getBoundingClientRect().height-16;
+  const align=(target=scene)=>{
+    const top=target.getBoundingClientRect().top+scrollY-document.querySelector('.site-header').getBoundingClientRect().height-16;
     // Resolve scroll before measuring the destination; never scroll underneath a moving card.
     window.scrollTo({top:Math.max(0,top),behavior:'instant'});
+  };
+  // Pricing links navigate to the chosen terms. Only a deliberate checkout click starts a purchase.
+  const focusLinkedPlan=()=>{
+    if(home || !opened || ['ref','referral','deal','checkout','session_id'].some(key=>arrival.has(key)))return false;
+    const starter=location.hash==='#starter';
+    if(!starter && location.hash!=='#longer')return false;
+    const target=panel.querySelector(starter?'.scene-short-stay':'.scene-other');
+    if(target.closest('[hidden]'))return false;
+    if(starter)target.open=true;
+    const control=target.querySelector(starter?'summary':'[data-longer-plan][aria-pressed="true"]');
+    control.focus({preventScroll:true});
+    align(target);
+    // Recheck a font-driven layout shift only while the reader is still here.
+    const top=scrollY;
+    document.fonts?.ready.then(()=>{
+      if(document.activeElement===control && scrollY===top)align(target);
+    });
+    return true;
   };
   const open=async(trigger,push=true)=>{
     if(opened)return;
@@ -121,6 +139,7 @@
     if(home&&push)history.pushState({...history.state,kbhMembership:true},'',location.href);
     if(home)window.dispatchEvent(new CustomEvent('kbh:membership-open',{detail:{openingId:crypto.randomUUID()}}));
     if(bill)bill.hidden=true;
+    if(focusLinkedPlan()){finishProbe();scene.dataset.phase='open';return;}
     align();const after=image.getBoundingClientRect();
     const motions=[flyCard(before,after,400),animate(panel,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300})];
     if(billBefore&&!reduced()){
@@ -165,7 +184,10 @@
     window.addEventListener('popstate',()=>{if(history.state?.kbhMembership)open(null,false);else close();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&opened&&!document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"])')){event.preventDefault();if(history.state?.kbhMembership)history.back();else close();}});
     if(history.state?.kbhMembership)open(null,false);
-  }else open(null,false);
+  }else{
+    open(null,false);
+    window.addEventListener('hashchange',focusLinkedPlan);
+  }
   panel.querySelectorAll('details').forEach(detail=>{const summary=detail.querySelector('summary');let disclosure,targetOpen=detail.open;
   summary.addEventListener('click',event=>{
     if(reduced())return;event.preventDefault();const from=detail.getBoundingClientRect().height;targetOpen=disclosure?!targetOpen:!detail.open;disclosure?.cancel();detail.open=true;const to=targetOpen?detail.getBoundingClientRect().height:summary.getBoundingClientRect().height;
