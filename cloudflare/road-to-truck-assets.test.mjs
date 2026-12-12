@@ -15,5 +15,8 @@ test('daily dated card can be stored and fetched, other paths are rejected',asyn
   const get=await assets.fetch(new Request(url),env);
   assert.equal(get.status,200);
   assert.equal(get.headers.get('content-type'),'image/png');
+  const milestone='https://assets.example/assets/road_to_truck/truck-wall-milestone-10-2026-12-11.png';
+  assert.equal((await assets.fetch(new Request(milestone,{method:'PUT',headers:{authorization:'Bearer test','content-type':'image/png'},body:png}),env)).status,200);
+  assert.equal((await assets.fetch(new Request(milestone),env)).status,200);
   assert.equal((await assets.fetch(new Request('https://assets.example/assets/road_to_truck/foo.png'),env)).status,404);
 });

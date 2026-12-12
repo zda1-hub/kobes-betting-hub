@@ -1,4 +1,4 @@
-const MATCH = /^\/assets\/road_to_truck\/((?:daily-)?\d{4}-\d{2}-\d{2})\.png$/;
+const MATCH = /^\/assets\/road_to_truck\/((?:daily-)?\d{4}-\d{2}-\d{2}|truck-wall-milestone-(?:10|25|50|75|100|125|150|175|200)-\d{4}-\d{2}-\d{2})\.png$/;
 const respond = (body, status = 200) => Response.json(body, { status });
 
 export default {
