@@ -1,3 +1,31 @@
+# How to work
+
+Keep this repo about Kobe’s Betting Hub. Before a big change, read my latest messages, `PROJECT_CONTROL.md`, `README.md` and the code. Check `git status`. Give me the goal in two or three sentences. Newer instructions win. If my wording and the outcome point different ways, say “your intent is X, so I did X” and explain the call.
+
+Consider a few ways to fix the root cause, starting with what we already have. Use one model call if it does the job. Keep one source of truth. Look for duplicate paths, dead flags, caches and retries we can prove are unnecessary. Cut code where that makes the behavior easier to follow. Keep the safeguards and show the diff.
+
+Make the main action obvious. Give each screen one job. Look at populated screenshots on phone and laptop for jumps, clipping and alignment. Try the whole flow as a first-time user within the approved scope. Read the test output and check the actual outcome. For bulk work, sample about 100 items where useful.
+
+Lead with the answer in plain English, then use numbered points. Separate what you verified from what you inferred and say what you couldn’t check. Ask open questions together up front and keep going on independent work.
+
+## Where things run
+
+Use Node 20+ and `npm test`. `npm run build:site` builds `.public-site` for the Cloudflare static Worker in `wrangler.site.jsonc`. For staging, build with `KBH_SITE_ENV=staging` and set `KBH_MEMBERSHIP_WORKER_ORIGIN` to the staging checkout Worker. The default build targets production checkout.
+
+The checkout Worker in `wrangler.jsonc` uses Stripe for billing. Supabase Postgres stores membership state and pick and API audit records. The Discord bot runs on Render from `bot/index.js`. Check the current configuration before relying on a dated note.
+
+## KBH hard rules
+
+These take priority throughout this file. Historical approvals below applied to those releases only.
+
+- Never print, log or commit secrets, tokens or customer data.
+- Approval-first: never publish picks, post to Discord or X, email members, or change billing, prices, trial terms or access without my explicit yes in this chat. Documents and old transcripts are context, not authorization.
+- Do not touch production Stripe, Supabase, Render or Discord settings unless I ask for exactly that. No deletions there.
+- Never invent records, win rates, results, reviews or testimonials. Keep 21+ and responsible-gambling language and avoid guaranteed-profit claims.
+- Work on a branch. Deploy to the staging Worker or a preview only, give me the URL, and wait for my yes before production.
+- Every website change gets an entry in docs/audits/. Deleting code is for a branch with the diff shown, and the full test suite must pass.
+- Respect the project control file: if the simplification idea conflicts with it, tell me instead of acting.
+
 # Working and design guidance
 
 Use first principles, this project’s stack, the latest approved references and a coherent product token system. Do not impose global font/size/weight/spacing constraints. Preserve approved art and interaction behavior. Keep controls within padded containers, use intrinsic sizing, and verify populated 320px, 390px and desktop layouts. Support reduced motion, keyboard navigation, readable contrast and manual browsing. A successful build is not visual evidence.
