@@ -8,7 +8,7 @@ const { snapshot: nflSnapshot } = require('./nfl-search');
 const { parseCsv, statValue, STAT_COLUMNS } = require('./nflverse');
 const { seasonFor, TEAM_NAMES } = require('./nfl-auto');
 const { serviceDate } = require('./bulk-panel');
-const { buildResult, formatReport } = require('./bulk-report');
+const { buildResult, formatReport, SEARCH_MIN_RATE } = require('./bulk-report');
 const { currentMarket } = require('./current-market');
 const rankSnapshot = require('./rank-snapshot');
 const { lookupRank } = require('./team-ranks');
@@ -115,7 +115,7 @@ function opponentFor(state, team) {
     (['CFB', 'CBB'].includes(state.sport) ? opponent : null);
 }
 async function researchBulk(state, { root, bdlKey, oddsKey, now = new Date(), fetchImpl = fetch,
-  rankLookup = null, minimumRate = 0.8, requireAny80 = true } = {}) {
+  rankLookup = null, minimumRate = SEARCH_MIN_RATE, requireAnySearchRate = true } = {}) {
   if (serviceDate(now) !== state.serviceDate) throw new Error('Today’s slate reset at midnight PT');
   if (!['NBA', 'NFL', 'CFB', 'CBB'].includes(state.sport))
     throw new Error('This sport is not ready for bulk research');
@@ -176,7 +176,7 @@ async function researchBulk(state, { root, bdlKey, oddsKey, now = new Date(), fe
         stat, logs: logsByPlayer.get(player.value) || [],
         selectedWindow: state.window, line: state.line,
         odds: quote?.odds ?? null, oddsSource: quote ? 'The Odds API' : null,
-        minimumRate, requireAny80,
+        minimumRate, requireAnySearchRate,
         position: player.position, opponentRank: rank?.rank ?? null,
         opponentOverRank: rank?.overRank ?? null,
         opponentTeamRank: rank?.teamOverRank ?? null,

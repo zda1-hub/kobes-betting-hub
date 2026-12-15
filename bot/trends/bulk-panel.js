@@ -69,7 +69,7 @@ function render(state) {
     new ButtonBuilder().setCustomId(`bulk:${state.id}:window`).setLabel(state.window)
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`bulk:${state.id}:line`)
-      .setLabel(state.line === null ? 'Line / All 80%+' : `Line ${state.line}`)
+      .setLabel(state.line === null ? 'Line / Above 55%' : `Line ${state.line}`)
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`bulk:${state.id}:team-page`)
       .setLabel(`Teams ${state.teamPage + 1}/${Math.max(1, Math.ceil(state.teams.length / 24))}`)
@@ -83,9 +83,9 @@ function render(state) {
   const lineOptions = state.ladderOptions.slice(state.ladderPage * 21, state.ladderPage * 21 + 21);
   const controlRow = state.controlMode === 'line' ? new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder().setCustomId(`bulk:${state.id}:line-choice`)
-      .setPlaceholder('Book alt line, custom, or all 80%+')
+      .setPlaceholder('Book alt line, custom, or above 55%')
       .addOptions([
-        { label: 'All 80%+ hitters', value: 'all80' },
+        { label: 'Above 55% hitters', value: 'all80' },
         { label: 'Custom line…', value: 'custom' },
         ...lineOptions,
         ...(state.ladderOptions.length > (state.ladderPage + 1) * 21 ?
@@ -95,7 +95,7 @@ function render(state) {
   return { content: `**Trends-tool · Today ${state.serviceDate} PT**\n` +
       'Choose sport, teams, players and stats on this panel, then Search once. ' +
       'All teams/players includes the full slate, not just the visible page. ' +
-      `${state.line === null ? 'All 80%+ uses calculated thresholds with no book odds.' : `Custom calculated line: ${state.line}.`} ` +
+      `${state.line === null ? 'Above 55% uses calculated thresholds with no book odds.' : `Custom calculated line: ${state.line}.`} ` +
       'Historical frequency is not a prediction.',
     components: [
       selectRow(state.id, 'sport', state.leagues.map(value => ({ label: value, value })), state.sport ? [state.sport] : []),

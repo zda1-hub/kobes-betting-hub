@@ -4268,7 +4268,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.showModal(new ModalBuilder().setCustomId(`bulk:${id}:line-modal`)
           .setTitle('Calculated research line')
           .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()
-            .setCustomId('line').setLabel('Custom number; blank for all 80%+')
+            .setCustomId('line').setLabel('Custom number; blank for above 55%')
             .setStyle(TextInputStyle.Short).setRequired(false))));
       } else {
         if (selected === 'next') state.ladderPage =
