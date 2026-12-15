@@ -3,9 +3,9 @@ require('dotenv').config();
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { Pool } = require('pg');
-const { queue, schedule, due, validateItem, mstDate, datePlus, FALLBACK_RECORD } = require('./road-to-truck-schedule');
+const { queue, schedule, due, validateItem, mstDate, datePlus, dayNumber, FALLBACK_RECORD } = require('./road-to-truck-schedule');
 const { renderCard, renderDailyCard } = require('./road-to-truck-card');
-const { buildDaily } = require('./truck-daily');
+const { buildDaily, checkWall, withWallNames } = require('./truck-daily');
 const { enabled } = require('./truck-activation');
 
 const ROOT = path.join(__dirname, '..');
@@ -128,12 +128,14 @@ async function sendDiscord(env, item, text, fetchImpl = fetch) {
 }
 async function sendX(env, item, record, fetchImpl = fetch, prepared = null) {
   const rendered = validateItem(item, record);
+  if (/^truck-(?:daily-|wall-milestone-|referral-recurring-)/.test(item.id) && !prepared?.png?.length)
+    throw new Error('Missing verified truck wall image');
   let imageUrl = prepared?.url || null, imageBase64 = prepared?.png?.toString('base64') || null;
-  if (item.cardDay) {
+  if (!prepared && item.cardDay) {
     imageUrl = await uploadCard(env, mstDate(item.scheduled_at), record, fetchImpl);
     const { png } = await renderCard({ date: mstDate(item.scheduled_at), record });
     imageBase64 = png.toString('base64');
-  } else if (item.image) {
+  } else if (!prepared && item.image) {
     if (!/^assets\/road_to_truck\/[a-z0-9_.-]+\.(?:png|jpe?g)$/.test(item.image))
       throw new Error('Truck image must be a committed campaign asset');
     const bytes = await fs.readFile(path.join(ROOT, item.image));
@@ -190,11 +192,21 @@ async function sendDailyDiscord(env, item, png, channelId, fetchImpl=fetch) {
   await admin(env,`Posted ${item.id} to truck wall: ${link}`,fetchImpl);
   return {status:'posted',link};
 }
+async function postWallCard(env, item, snapshot, date, assetKey, fetchImpl) {
+  const named={...item,text:withWallNames(item.text,snapshot.wallNames,item.newNames?.[0])};
+  validateItem(named);
+  const {png}=await renderDailyCard({day:dayNumber(date),spot:snapshot.spot,
+    wallNames:snapshot.wallNames,topRef:snapshot.topRefCount>=1?snapshot.topRef:null});
+  const url=assetUrl(env,assetKey);
+  const uploaded=await fetchImpl(url,{method:'PUT',headers:{authorization:`Bearer ${env.TRUCK_ASSET_SECRET}`,
+    'content-type':'image/png'},body:png});
+  if(!uploaded.ok) throw new Error(`Truck wall card upload failed (${uploaded.status})`);
+  const x=await sendX(env,named,FALLBACK_RECORD,fetchImpl,{png,url});
+  return {x,png};
+}
 async function postDaily(env, planned, fetchImpl=fetch) {
   const {api}=require('./name-wall-sync');
-  const snapshot=await api(env,'daily',null,fetchImpl);
-  if(Date.now()-Date.parse(snapshot.verifiedAt)>10*60000 || Date.parse(snapshot.verifiedAt)>Date.now()+60000)
-    throw new Error('Verified wall spot is stale; daily post skipped');
+  const snapshot=checkWall(await api(env,'daily',null,fetchImpl));
   const date=mstDate(planned.scheduled_at);
   const item=buildDaily(snapshot,date);
   const channels=await truckChannels(env,fetchImpl);
@@ -209,12 +221,8 @@ async function postDaily(env, planned, fetchImpl=fetch) {
     console.info(`Truck daily ${date} skipped: ${item.skipReason}`);
     return {status:'skipped_no_new_names',day:item.day,spot:item.spot};
   }
-  const card=await renderDailyCard({day:item.day,spot:item.spot,wallNames:item.wallNames,topRef:item.topRef});
-  const url=assetUrl(env,`daily-${date}`);
-  const uploaded=await fetchImpl(url,{method:'PUT',headers:{authorization:`Bearer ${env.TRUCK_ASSET_SECRET}`,'content-type':'image/png'},body:card.png});
-  if(!uploaded.ok) throw new Error(`Truck daily card upload failed (${uploaded.status})`);
-  const x=await sendX(env,item,FALLBACK_RECORD,fetchImpl,{png:card.png,url});
-  const discord=await sendDailyDiscord(env,item,card.png,channels.wall.id,fetchImpl);
+  const {x,png}=await postWallCard(env,item,snapshot,date,`daily-${date}`,fetchImpl);
+  const discord=await sendDailyDiscord(env,item,png,channels.wall.id,fetchImpl);
   return {status:x.status==='posted'||discord.status==='posted'?'posted':'already_handled',x,discord,day:item.day,spot:item.spot};
 }
 async function postLaunch(env, fetchImpl=fetch) {
@@ -238,11 +246,17 @@ async function processItem(env, item, record, deps = {}) {
   const fetchImpl = deps.fetchImpl || fetch;
   try {
     if(item.daily) return await postDaily(env,item,fetchImpl);
-    if(item.sourceId?.startsWith('truck-referral-safe-')) {
-      const snapshot=await require('./name-wall-sync').api(env,'daily',null,fetchImpl);
-      if(!Number.isInteger(snapshot.spot) || Date.now()-Date.parse(snapshot.verifiedAt)>10*60000)
-        throw new Error('Verified wall spot unavailable for referral post');
-      item={...item,text:item.text.replaceAll('{X}',String(snapshot.spot))};
+    const milestone=item.id.match(/^truck-wall-milestone-(\d+)$/);
+    if(item.platform==='x' && (milestone || item.sourceId?.startsWith('truck-referral-safe-'))) {
+      const snapshot=checkWall(await require('./name-wall-sync').api(env,'daily',null,fetchImpl));
+      if(milestone && snapshot.spot<Number(milestone[1]))
+        throw new Error('Verified paid VIP count below milestone');
+      const date=mstDate(item.scheduled_at);
+      // The asset Worker reserves daily-YYYY-MM-DD for the morning card.
+      // The original plain date slot is free since the 6 PM series retired.
+      const key=milestone?`${item.id}-${date}`:date;
+      const resolved={...item,text:item.text.replaceAll('{X}',String(snapshot.spot))};
+      return (await postWallCard(env,resolved,snapshot,date,key,fetchImpl)).x;
     }
     let text = validateItem(item, record).text;
     if (item.id.startsWith('truck-discord-weekly-leaderboard-')) {
@@ -259,21 +273,6 @@ async function processItem(env, item, record, deps = {}) {
         item={...item,channelId:wall.id,target:'truck_wall'};
       }
     }
-    if (item.platform === 'x' && /^truck-wall-milestone-\d+$/.test(item.id)) {
-      const snapshot=await require('./name-wall-sync').api(env,'daily',null,fetchImpl);
-      if (!Number.isInteger(snapshot.spot) || snapshot.spot < Number(item.id.split('-').at(-1)) ||
-          !Array.isArray(snapshot.wallNames) || snapshot.wallNames.length !== snapshot.spot ||
-          Date.now()-Date.parse(snapshot.verifiedAt)>10*60000)
-        throw new Error('Verified paid VIP count or names unavailable; milestone image held');
-      const date=mstDate(new Date());
-      const card=await renderDailyCard({day:require('./road-to-truck-schedule').dayNumber(date),
-        spot:snapshot.spot,wallNames:snapshot.wallNames,topRef:snapshot.topRefCount>=1?snapshot.topRef:null});
-      const url=assetUrl(env,`${item.id}-${date}`);
-      const uploaded=await fetchImpl(url,{method:'PUT',headers:{authorization:`Bearer ${env.TRUCK_ASSET_SECRET}`,
-        'content-type':'image/png'},body:card.png});
-      if (!uploaded.ok) throw new Error(`Truck milestone card upload failed (${uploaded.status})`);
-      return await sendX(env,item,record,fetchImpl,{png:card.png,url});
-    }
     return item.platform === 'x' ? await sendX(env, item, record, fetchImpl) : await sendDiscord(env, item, text, fetchImpl);
   } catch (error) {
     await alert(env, `${item.id}: ${error.message}`, fetchImpl);
@@ -288,7 +287,7 @@ async function run({ env = process.env, now = new Date(), fetchImpl = fetch, dry
     try {
       if(!env.TRUCK_PUBLISHER_URL||!env.ROAD_TO_TRUCK_SECRET)
         throw new Error('Read-only wall API credentials are unavailable in this local shell');
-      snapshot=await require('./name-wall-sync').api(env,'daily',null,fetchImpl);
+      snapshot=checkWall(await require('./name-wall-sync').api(env,'daily',null,fetchImpl),+now);
       const item=buildDaily(snapshot,previewDate);
       const target=`/tmp/kbh-truck-daily-${previewDate}.png`;
       await renderDailyCard({day:item.day,spot:item.spot,wallNames:snapshot.wallNames,topRef:snapshot.topRefCount>=1?snapshot.topRef:null,outputPath:target});
@@ -302,11 +301,11 @@ async function run({ env = process.env, now = new Date(), fetchImpl = fetch, dry
       else try {
         const item=buildDaily(snapshot,date);
         captions.push(item.skipReason?`${date} 10:00 MST: SKIP (${item.skipReason})`
-          :`${date} 10:00 MST [preview using current snapshot; actual values refresh at posting]:\n${item.text}\nFirst reply:\n${item.first_reply}`);
+          :`${date} 10:00 MST [preview using current snapshot; actual values refresh at posting]:\n${withWallNames(item.text,snapshot.wallNames,item.newNames[0])}\nFirst reply:\n${item.first_reply}`);
       } catch(error) { captions.push(`${date}: held (${error.message})`); }
       for(const referral of schedule(date,1).filter(item=>item.sourceId?.startsWith('truck-referral-safe-'))) {
         captions.push(snapshot
-          ?`${date} 12:00 MST [preview using current snapshot]:\n${referral.text.replaceAll('{X}',String(snapshot.spot))}\nFirst reply:\n${referral.first_reply}`
+          ?`${date} 12:00 MST [preview using current snapshot, named wall card attached]:\n${withWallNames(referral.text.replaceAll('{X}',String(snapshot.spot)),snapshot.wallNames)}\nFirst reply:\n${referral.first_reply}`
           :`${date} 12:00 MST: referral caption held; live spot unavailable`);
       }
     }
