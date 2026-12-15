@@ -6,6 +6,7 @@ const { STATS } = require('./prop-flow');
 const FOOTER = 'Research only, not a guarantee';
 const WINDOWS = { L5: 'l5', L10: 'l10', L20: 'l20' };
 const MIN_OBSERVED_GAMES = 6;
+const SEARCH_MIN_RATE = 0.55;
 
 function calcLine(logs, stat) {
   const values = logs.filter(row => row.status === 'final' && row.participated === true &&
@@ -21,8 +22,8 @@ function calcLine(logs, stat) {
 function statLabel(sport, stat) {
   return STATS[sport]?.find(([value]) => value === stat)?.[1] || stat.replaceAll('_', ' ');
 }
-function windowLine(name, window) {
-  const high = window.sample > 0 && window.hitRate >= 0.8;
+function windowLine(name, window, searchRate = false) {
+  const high = window.sample > 0 && (searchRate ? window.hitRate > SEARCH_MIN_RATE : window.hitRate >= 0.8);
   return `${name}- ${window.hits}/${window.sample}${high ? ' ☘️' : ''}`;
 }
 function seasonAverageLine(season, stat) {
@@ -34,7 +35,7 @@ function seasonAverageLine(season, stat) {
 }
 function qualifies(analysis) {
   return analysis.l20?.sample >= MIN_OBSERVED_GAMES &&
-    ['l5', 'l10', 'l20'].some(key => analysis[key]?.sample > 0 && analysis[key].hitRate >= 0.8);
+    ['l5', 'l10', 'l20'].some(key => analysis[key]?.sample > 0 && analysis[key].hitRate > SEARCH_MIN_RATE);
 }
 function matchupRank(rank, total) {
   if (!Number.isInteger(rank) || !Number.isInteger(total) || rank < 1 || rank > total)
@@ -47,17 +48,19 @@ function buildResult({ sport, player, teamAbbr, teamName, opponentAbbr, stat,
   logs, selectedWindow = 'L10', line = null, odds = null, oddsSource = null,
   opponentRank = null, opponentOverRank = null, opponentTeamRank = null,
   position = null, rankTeams = null, dataDate = null,
-  minimumRate = 0.8, requireAny80 = true }) {
+  minimumRate = SEARCH_MIN_RATE, requireAnySearchRate = true }) {
   const threshold = line === null ? calcLine(logs, stat) : line;
   if (!Number.isFinite(threshold) || threshold < 0) return null;
   const analysis = analyze(logs, { stat, line: threshold, side: 'over' });
   // L5 is a five-game display window. Eligibility uses the larger observed
   // history so L5 remains usable while a player with only 1-5 games is omitted.
   if (analysis.l20.sample < MIN_OBSERVED_GAMES ||
-    (requireAny80 && !qualifies(analysis)) ||
-    !(analysis[WINDOWS[selectedWindow]]?.hitRate >= minimumRate)) return null;
+    (requireAnySearchRate && !qualifies(analysis)) ||
+    !(requireAnySearchRate ? analysis[WINDOWS[selectedWindow]]?.hitRate > minimumRate :
+      analysis[WINDOWS[selectedWindow]]?.hitRate >= minimumRate)) return null;
   const hasRealOdds = Number.isInteger(odds) && Math.abs(odds) >= 100 && oddsSource === 'The Odds API';
-  const rate = ['L5', 'L10', 'L20'].map(label => windowLine(label, analysis[WINDOWS[label]])).join('  ');
+  const rate = ['L5', 'L10', 'L20'].map(label =>
+    windowLine(label, analysis[WINDOWS[label]], requireAnySearchRate)).join('  ');
   const teamMatchup = matchupRank(opponentTeamRank, rankTeams);
   const positionMatchup = matchupRank(opponentOverRank, rankTeams);
   const block = `${player} - *${teamAbbr}${teamName ? ` ${teamName}` : ''}* vs ${opponentAbbr || 'OPP N/A'}\n` +
@@ -100,5 +103,5 @@ function formatReport(results) {
   return chunks;
 }
 
-module.exports = { FOOTER, MIN_OBSERVED_GAMES, calcLine, statLabel, windowLine,
+module.exports = { FOOTER, MIN_OBSERVED_GAMES, SEARCH_MIN_RATE, calcLine, statLabel, windowLine,
   seasonAverageLine, qualifies, matchupRank, buildResult, formatReport };

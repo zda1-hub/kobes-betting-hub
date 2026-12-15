@@ -41,6 +41,17 @@ test('DNP rows never enter denominators and low-hit props are excluded', () => {
     logs: games, line: 10.5 }), null);
 });
 
+test('private trend search includes rates above 55% but excludes exactly 55%', () => {
+  const args = { sport: 'NBA', player: 'P', teamAbbr: 'BOS', stat: 'points',
+    line: 10.5, selectedWindow: 'L20' };
+  const sixOfTen = buildResult({ ...args, logs: logs([12, 12, 12, 12, 12, 12, 2, 2, 2, 2]) });
+  assert.ok(sixOfTen);
+  assert.match(sixOfTen.block, /L20- 6\/10 ☘️/);
+  const elevenOfTwenty = buildResult({ ...args,
+    logs: logs(Array(11).fill(12).concat(Array(9).fill(2))) });
+  assert.equal(elevenOfTwenty, null);
+});
+
 test('five observed games plus DNP are omitted; six observed games qualify', () => {
   const five = logs([12, 12, 12, 12, 12]);
   five.push({ gameId: 'dnp', date: '2026-11-06', status: 'final',

@@ -79,7 +79,7 @@ async function prepare({ sport, root, oddsKey, bdlKey, collegeBaseUrl, collegeSe
     state.selectedStats = STATS[sport].map(([value]) => value);
     state.window = 'L10';
     const report = await researchBulk(state, { root, bdlKey, now, fetchImpl,
-      minimumRate: threshold / 100, requireAny80: false });
+      minimumRate: threshold / 100, requireAnySearchRate: false });
     // A 1/1 or 2/2 sample is not the configured L10 8/10+ feed threshold.
     // Private searches still display and label their real smaller denominators.
     const rows = fullL10Rows(report.rows);
