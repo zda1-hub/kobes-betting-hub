@@ -25,7 +25,6 @@ const pages = new Map([
   ['/faq', 'faq.html'],
   ['/guides', 'guides/index.html'],
   ['/guides/how-to-choose-a-sports-betting-discord', 'guides/how-to-choose-a-sports-betting-discord.html'],
-  ['/guides/sports-betting-arbitrage-explained', 'guides/sports-betting-arbitrage-explained.html'],
   ['/guides/how-to-read-betting-odds-and-line-movement', 'guides/how-to-read-betting-odds-and-line-movement.html'],
   ['/guides/bankroll-management-for-sports-betting', 'guides/bankroll-management-for-sports-betting.html'],
   ['/guides/what-a-sports-betting-writeup-should-include', 'guides/what-a-sports-betting-writeup-should-include.html'],
@@ -57,4 +56,18 @@ test('public links use final URLs and keep fragments', () => {
 test('the truck page is discoverable from the referral page', async () => {
   const refer = await readFile(new URL('../refer.html', import.meta.url), 'utf8');
   assert.match(refer, /href="truck\.html"/);
+});
+
+test('retired arbitrage alerts are not promoted or indexed', async () => {
+  const [hub, archivedGuide, welcome] = await Promise.all([
+    readFile(new URL('../guides/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../guides/sports-betting-arbitrage-explained.html', import.meta.url), 'utf8'),
+    readFile(new URL('../welcome.html', import.meta.url), 'utf8')
+  ]);
+  assert.doesNotMatch(hub, /sports-betting-arbitrage-explained/);
+  assert.doesNotMatch(sitemap, /sports-betting-arbitrage-explained/);
+  assert.match(archivedGuide, /name="robots" content="noindex,follow"/);
+  assert.match(archivedGuide, /KBH no longer offers arbitrage alerts/);
+  assert.doesNotMatch(archivedGuide, /How Hub alerts reach members/);
+  assert.doesNotMatch(welcome, />Arbitrage<\/a>/);
 });
