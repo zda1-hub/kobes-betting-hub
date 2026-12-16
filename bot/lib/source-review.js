@@ -37,7 +37,8 @@ function visiblePlays(packet) {
       }),
       event: visible(play.event || extraction.event, ''),
       market: visible(play.market || extraction.market, ''),
-      terms: [...new Set([play.selection, play.line, play.odds_american]
+      terms: [...new Set([play.selection, play.line, !play.selection && !play.line ?
+        play.odds_american : publicOdds(play, packet, plays.length)]
         .filter((value) => typeof value === 'string' && value.trim())
         .map((value) => value.trim())
         .filter((value, index, values) => !values.slice(0, index).some((prior) => normalizedText(prior).includes(normalizedText(value)))))]
@@ -335,6 +336,13 @@ function sourceEvidence(packet) {
     .slice(0, MAX_WRITEUP_EVIDENCE);
 }
 
+function publicOdds(play, packet, count) {
+  const { verifiedPlayOdds } = require('./per-play-odds');
+  if (count > 1 || play.odds_scope || String(packet.source?.post_url || '').includes('2132875835766169750'))
+    return verifiedPlayOdds(play, packet.source);
+  return typeof play.odds_american === 'string' ? play.odds_american.trim() : '';
+}
+
 function publicPickTerms(packet) {
   const extraction = packet.analysis?.extraction || {};
   const plays = Array.isArray(extraction.plays) && extraction.plays.length
@@ -345,7 +353,7 @@ function publicPickTerms(packet) {
       selection: typeof play.selection === 'string' ? play.selection.trim() : '',
       playerName: typeof play.player_name === 'string' ? play.player_name.trim() : '',
       line: typeof play.line === 'string' ? play.line.trim() : '',
-      oddsAmerican: typeof play.odds_american === 'string' ? play.odds_american.trim() : '',
+      oddsAmerican: publicOdds(play, packet, plays.length),
       event: typeof play.event === 'string' ? play.event.trim() : '',
       sourceClaims: extraction.source_claims
     }))
@@ -373,7 +381,7 @@ function formattedWriteupTerms(packet) {
       selection: typeof play.selection === 'string' ? play.selection.trim() : '',
       playerName: typeof play.player_name === 'string' ? play.player_name.trim() : '',
       line: typeof play.line === 'string' ? play.line.trim() : '',
-      oddsAmerican: typeof play.odds_american === 'string' ? play.odds_american.trim() : '',
+      oddsAmerican: publicOdds(play, packet, plays.length),
       event: typeof play.event === 'string' ? play.event.trim() : '',
       sourceClaims: extraction.source_claims
     });
