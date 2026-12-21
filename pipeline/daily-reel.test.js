@@ -22,12 +22,40 @@ test('relative ranking and rolling mix use real scan metrics',()=>{
   assert.deepEqual(rank(clips,crossNiche,history),[clips[1],clips[0]]);
   assert.deepEqual(rank(clips,crossNiche,[]),[clips[1]]);
 });
-test('nightly delivery is explicit and never republishes existing drafts',async()=>{
-  for(const flag of [undefined,'false','1','true']){
-    let calls=0;
-    for(const status of ['draft','already drafted']){
-      await draftTick({env:{AUTO_POST:flag},build:async()=>({status}),reviewBatch:async()=>calls++});
-    }
-    assert.equal(calls,flag==='true'?1:0);
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {slots,gapClear}=require('./reel-slots');
+async function folder(t){
+  const root=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'slots-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  return root;
+}
+test('Phoenix offsets survive restarts, count and three hour cutoff',async t=>{
+  const root=await folder(t);
+  const times=await slots(root,'2026-12-21');
+  assert.equal(times.length,3);
+  assert.deepEqual(await slots(root,'2026-12-21','2'),times.slice(0,2));
+  for(const [i,utc] of ['16:00','20:30','00:30'].entries()){
+    const offset=(times[i]-Date.parse('2026-12-'+(i===2?'22':'21')+'T'+utc+':00Z'))/60000;
+    assert.ok(offset>=5&&offset<=18);
   }
+  const dir=path.join(root,'2026-12-21-slot1');
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir,'delivery.claim'),'');
+  await fs.writeFile(path.join(dir,'delivery.json'),JSON.stringify({status:'published',confirmedAt:times[0]}));
+  assert.equal(await gapClear(root,times[0]+10800000-1),false);
+  assert.equal(await gapClear(root,times[0]+10800000),true);
+});
+test('one attempt per slot across restarts with publishing off by default',async t=>{
+  const root=await folder(t);
+  const times=await slots(root,'2026-12-21');
+  const built=[];
+  for(const time of times){
+    const tick=()=>draftTick({env:{REEL_DRAFT_ROOT:root},now:new Date(time),
+      build:async(_,__,slot)=>{built.push(slot);return {status:'draft'};},
+      reviewBatch:()=>assert.fail('posting disabled')});
+    await Promise.all([tick(),tick()]);
+    await tick();
+  }
+  assert.deepEqual(built,[1,2,3]);
 });
