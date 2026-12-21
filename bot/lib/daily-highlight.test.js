@@ -47,3 +47,19 @@ test('incomplete source and weak source receive no eye-opening announcement', ()
   rows[0].result = 'PENDING';
   assert.equal(buildDailyHighlight(rows, '2026-12-09').status, 'NO_VERIFIED_STANDOUT');
 });
+
+test('only three weekly verified recap drafts offer VIP and bind the dated link to approval', () => {
+  const offers = [];
+  for (let i = 6; i <= 12; i++) {
+    const date = '2026-12-' + String(i).padStart(2, '0');
+    const rows = Array.from({length:10}, (_, j) => row(j+1, j < 7 ? 'W' : 'L', 'Example', date));
+    const draft = buildDailyHighlight(rows, date);
+    if (!draft.text.includes('/join?')) continue;
+    offers.push(i);
+    assert.ok(draft.text.includes('utm_content=recap_' + date));
+    assert.ok(draft.text.includes('7-3'));
+    assert.ok(draft.text.includes('$32.99/month'));
+    assert.ok(payload(draft).components[0].components[0].custom_id.endsWith(draft.digest));
+  }
+  assert.deepEqual(offers, [6,8,10]);
+});
