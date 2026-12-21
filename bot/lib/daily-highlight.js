@@ -66,7 +66,7 @@ function payload(draft, decision = null) {
   const evidence = draft.records.flatMap(record => record.references.map(link => `${record.name}: ${link}`)).join('\n').slice(0, 950);
   return { allowedMentions: { parse: [] },
     content: decision ? `Daily highlight ${decision}. This was never auto-posted.` : 'Separate daily announcement draft for Kobe/Zakai. Approve the copy here, then post it manually if you want. Nothing auto-posts.',
-    embeds: [{ color: 0xff7a1a, title: `Verified highlights · ${draft.startDate}–${draft.endDate} MST`,
+    embeds: [{ color: 0xff7a1a, title: draft.example ? "VIP draft · free pick example · no qualifying standout" : `Verified highlights · ${draft.startDate}–${draft.endDate} MST`,
       description: draft.text, fields: [{ name: 'Private verification links', value: evidence || 'No links available.' }],
       footer: { text: draft.marker } }],
     components: decision ? [] : [{ type: 1, components: [
@@ -89,3 +89,31 @@ function parseButton(id) {
 }
 
 module.exports = { MARKER, buildDailyHighlight, payload, heldPayload, parseButton, previousArizonaDate };
+
+// Yesterday's Arizona date keys the existing once-per-day private review.
+function exampleDay(date) {
+  return date >= '2026-12-20' && date < '2027-01-31' &&
+    [0,2,4].includes(new Date(date+'T00:00:00Z').getUTCDay());
+}
+function exampleDraft(endDate, messages, botId, now = Date.now()) {
+  if (!exampleDay(endDate)) return null;
+  for (const m of messages) {
+    const age = now - m.createdTimestamp;
+    if (m.author.id !== botId || !(age >= 0 && age < 48*3600000)) continue;
+    const match = /^\*\*([\p{L} .'’-]{2,50})\*\*\n\*[^\n]+\*\n((?:over|under) \d+(?:\.\d+)? [a-z +.-]{2,60}) \([+-]\d+\)\n\n-/iu.exec(m.embeds[0]?.description || '');
+    if (!match) continue;
+    const hook = {
+      0: "what do you look at before taking a prop? here’s how we broke this one down.",
+      2: "if you’ve only seen the line, take a minute to read the reasoning.",
+      4: "curious what a writeup looks like? start with this free one."
+    }[new Date(endDate+'T00:00:00Z').getUTCDay()];
+    const text = hook+'\n\n'+match[1]+' '+match[2]+'\n'+m.url+
+      "\n\nwant the full card and writeups? try vip free for 2 days. card required, then $32.99/month unless you cancel before the trial ends.\n<https://kobesbettinghub.com/join?utm_source=discord&utm_medium=organic&utm_campaign=jan31_vip&utm_content=example_"+endDate+">\n\n21+ | not a guarantee";
+    const digest = createHash('sha256').update(text).digest('hex').slice(0,16);
+    return { status:'READY', example:true, endDate, text, digest, marker: MARKER+' '+endDate+' '+digest,
+      records:[{name:'Original free pick',references:[m.url]}] };
+  }
+  return null;
+}
+module.exports.exampleDay = exampleDay;
+module.exports.exampleDraft = exampleDraft;
