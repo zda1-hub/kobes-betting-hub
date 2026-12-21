@@ -112,43 +112,7 @@ async function daily(env=process.env, reviewed=null,slot=0) {
   }
   throw Error('No verified draft available');
 }
-// Only called through the existing guild and private channel checks. The
-// Instagram Worker requires a Discord CDN attachment and dedupes by source ID.
-async function deliver(dir,day,channel,env) {
-  if(env.AUTO_POST!=='true' || day!==phoenixDate())return {status:'off'};
-  const origin=new URL(env.INSTAGRAM_MEME_WORKER_ORIGIN);
-  if(channel.id!==env.SOCIAL_POST_APPROVAL_CHANNEL_ID || origin.protocol!=='https:' ||
-    !env.INSTAGRAM_MEME_PUBLISH_SECRET || env.INSTAGRAM_MEME_PUBLISH_ENABLED!=='true')throw Error('Publishing unavailable');
-  const meta=JSON.parse(await fs.readFile(path.join(dir,'caption.json')));
-  const video=await fs.readFile(path.join(dir,'reel.mp4'));
-  const digest=crypto.createHash('sha256').update(video).update(meta.caption).digest('hex').slice(0,16);
-  if(meta.day!==day || meta.digest!==digest)throw Error('Reel changed after preparation');
-  await fs.writeFile(path.join(dir,'delivery.claim'),digest,{flag:'wx'});
-  const msg=await channel.send({content:'Sending Reel to @thbettinghub',allowedMentions:{parse:[]},
-    files:[{attachment:video,name:'instagram-meme.mp4'}]});
-  const videoUrl=msg.attachments.first()?.url;
-  if(!videoUrl)throw Error('Missing video receipt');
-  const body=JSON.stringify({sourceId:meta.sourceId,digest,videoUrl,caption:meta.caption,channelId:channel.id});
-  for(let i=0;i<20;i++){
-    if(env.AUTO_POST!=='true'||day!==phoenixDate())break;
-    const response=await fetch(origin.origin+'/internal/instagram/approved-meme',{method:'POST',redirect:'error',
-      headers:{Authorization:'Bearer '+env.INSTAGRAM_MEME_PUBLISH_SECRET,'Content-Type':'application/json'},
-      body,signal:AbortSignal.timeout(80000)});
-    if(!response.ok)throw Error('Check Instagram delivery');
-    const receipt=await response.json();
-    const confirmedAt=Date.now();
-    await fs.writeFile(path.join(dir,'delivery.json'),JSON.stringify({messageId:msg.id,status:receipt.status,mediaId:receipt.mediaId,confirmedAt}));
-    if(receipt.status==='published' && /^\d+$/.test(receipt.mediaId||'')){
-      const stamp=new Date(confirmedAt).toLocaleString('en-US',{timeZone:'America/Phoenix'});
-      await msg.edit({content:'✅ Reel posted to @thbettinghub • '+stamp+' MST\nInstagram media ID '+receipt.mediaId,allowedMentions:{parse:[]}});
-    } else if(receipt.status!=='processing'){
-      await msg.edit({content:'Reel held • Instagram publication unconfirmed',allowedMentions:{parse:[]}});
-    }
-    if(receipt.status!=='processing')return {status:receipt.status};
-    await new Promise(resolve=>setTimeout(resolve,15000));
-  }
-  return {status:'check delivery'};
-}
+const {deliver}=require('./reel-publisher');
 module.exports={daily,deliver};
 if(require.main===module){
   if(process.argv[2]!=='--dry-run') throw Error('Use --dry-run');

@@ -672,3 +672,21 @@ test('ambiguous meme publish remains held and is never retried', async () => {
   assert.equal((await (await handle(req(),env,provider)).json()).status,'held');
   assert.equal((await (await handle(req(),env,provider)).json()).status,'held');assert.equal(publishes,1);
 });
+
+test('Reel permission probe checks identity and publishing quota with GET only',async()=>{
+  const env=environment();
+  env.INSTAGRAM_REELS_ENABLED='true';
+  env.INSTAGRAM_MEME_PUBLISH_SECRET='dedicated-meme-fixture-secret-1234567890';
+  await connected(env);
+  const req=key=>new Request(ORIGIN+'/internal/instagram/reel-auth',{headers:{authorization:'Bearer '+key}});
+  assert.equal((await handle(req('invalid'),env,async()=>assert.fail())).status,401);
+  let calls=0;
+  const get=async(url,init)=>{
+    assert.equal(init.method||'GET','GET');
+    calls++;
+    return url.includes('content_publishing_limit')?Response.json({data:[{quota_usage:1,config:{quota_total:100}}]})
+      :Response.json({username:'thbettinghub',account_type:'BUSINESS',user_id:env.DB.sql.prepare('SELECT account_id FROM instagram_connections_v2').get().account_id});
+  };
+  assert.equal((await (await handle(req(env.INSTAGRAM_MEME_PUBLISH_SECRET),env,get)).json()).verified,true);
+  assert.equal(calls,2);
+});

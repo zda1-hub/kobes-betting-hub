@@ -14,10 +14,11 @@ async function slots(root,day,count='3'){
   catch(e){if(e.code!=='EEXIST')throw e;}
   return JSON.parse(await fs.readFile(file)).slice(0,Number(count));
 }
-async function gapClear(root,now){
+async function gapClear(root,now,except){
   for(const name of await fs.readdir(root)){
     if(!/^\d{4}-\d{2}-\d{2}(?:-slot[123])?$/.test(name))continue;
     const dir=path.join(root,name);
+    if(dir===except)continue;
     let claim;
     try{claim=await fs.stat(path.join(dir,'delivery.claim'));}
     catch(e){if(e.code==='ENOENT')continue;throw e;}

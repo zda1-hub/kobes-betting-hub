@@ -63,7 +63,14 @@ async function draftTick({env,reviewBatch,build,now=new Date(),query,log=console
     if(!await gapClear(root,Date.now()))return {status:'gap held'};
     const prior=await query("SELECT 1 FROM instagram_meme_publications WHERE updated_at > NOW() - interval '3 hours' AND status IN ('published','creating','container_created','publishing') LIMIT 1");
     if(!prior?.rows || prior.rows.length)return {status:'prior publication held'};
-    return reviewBatch({dailyDraft:result.target},day);
+    try {
+      return await reviewBatch({dailyDraft:result.target},day);
+    } catch(error) {
+      // Discord can be down before the callback reaches the publisher.
+      // Per-source claims also protect against a partially completed callback.
+      log.warn('Private receipt path unavailable',error.name);
+      return require('./reel-publisher').deliver(result.target,day,null,env);
+    }
   }
 }
 function startNightly({env=process.env,reviewBatch,query,log=console}={}){
