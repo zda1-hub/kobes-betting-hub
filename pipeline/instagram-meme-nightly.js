@@ -40,25 +40,27 @@ async function runNightly({ env = process.env, now = new Date(), query, readFile
     throw new Error('Instagram discovery failed; no credentials or provider responses logged');
   }
 }
-function startNightly({ env = process.env, query, reviewBatch, reviewTopup, log = console } = {}) {
-  if (!enabled(env)) { log.info?.('Instagram meme discovery is disabled or missing its credential.'); return null; }
-  const tick = async () => {
-    const now = new Date();
-    const day=phoenixDate(now);
-    const normalDue=phoenixHour(now) === 23 || env.INSTAGRAM_MEME_STARTUP_DATE === day;
-    const topupDue=env.INSTAGRAM_MEME_TOPUP_DATE === day;
-    if (!normalDue && !topupDue) return;
+async function draftTick({env,reviewBatch,build,now=new Date()}) {
+  const result=await build(env);
+  if (env.AUTO_POST !== 'true' || result.status !== 'draft') return result;
+  if (phoenixDate(now)!==phoenixDate() || !reviewBatch) throw Error('Daily delivery unavailable');
+  return reviewBatch({dailyDraft:result.target},phoenixDate(now));
+}
+
+function startNightly({ env = process.env, reviewBatch, log = console } = {}) {
+  if (!enabled(env)) return null;
+  let attempted;
+  const tick=async()=>{
+    const now=new Date();
+    // Run after the Phoenix caption budget resets, at the first tick after 00:05.
+    if (phoenixHour(now)!==0 || now.getUTCMinutes()<5 || attempted===phoenixDate(now)) return;
+    attempted=phoenixDate(now);
     try {
-      if (normalDue) log.info?.('Instagram meme discovery:', await runNightly({ env, now, query }));
-      if (env.INSTAGRAM_MEME_AUTO_REVIEW_ENABLED === 'true') {
-        const rows=await query("SELECT report FROM instagram_meme_discovery_runs WHERE phoenix_date=$1 AND status IN ('complete','partial')",[day]);
-        const report=rows?.rows?.[0]?.report;
-        if (report && normalDue && typeof reviewBatch === 'function') log.info?.('Instagram meme private review:', await reviewBatch(report,day));
-        if (report && topupDue && typeof reviewTopup === 'function') log.info?.('Instagram meme top-up:', await reviewTopup(report,day));
-      }
-    } catch (error) { log.error?.(error.message); }
+      const result=await draftTick({env,reviewBatch,build:require('./daily-reel').daily,now});
+      log.info('Daily Reel',result.status);
+    } catch (error) { log.error('Daily Reel held',error.code || error.name); }
   };
   void tick();
-  return setInterval(() => void tick(), 5 * 60 * 1000);
+  return setInterval(tick,300000);
 }
-module.exports = { phoenixDate, phoenixHour, enabled, runNightly, startNightly };
+module.exports = { phoenixDate, phoenixHour, enabled, runNightly, startNightly, draftTick };

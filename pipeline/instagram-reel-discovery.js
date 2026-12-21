@@ -35,15 +35,16 @@ function rankMedia(account, media, observedAt) {
     viewsPerFollower:media.view_count / account.followers_count, mediaAvailable:Boolean(media.media_url),
     viewScope:'Meta view_count may include accessible crossposted Facebook views; likes and comments are Instagram counts.'};
 }
-async function discoverAccount({username, accountId, accessToken, version='v27.0', fetchImpl=fetch, maxPages=5, now=new Date()}) {
+async function discoverAccount({discover=false,username, accountId, accessToken, version='v27.0', fetchImpl=fetch, maxPages=5, now=new Date()}) {
   if (!USERNAME.test(username) || !NUMERIC_ID.test(accountId) || !/^v\d+\.0$/.test(version) || !accessToken ||
       !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 10) throw new Error('Invalid discovery configuration');
   const candidates = [], seen = new Set();
+  const mentions=new Set(); let biography="";
   const examined = {total:0,nonVideo:0,missingViews:0,belowThreshold:0,missingEngagement:0,invalidReference:0};
   let cursor = '', followers, pages = 0, truncated = false;
   while (pages < maxPages) {
     const cursorArg = cursor ? `.after(${cursor})` : '';
-    const fields = `business_discovery.username(${username}){followers_count,media.limit(50)${cursorArg}{${FIELDS}}}`;
+    const fields = `business_discovery.username(${username}){${discover?'biography,':''}followers_count,media.limit(50)${cursorArg}{${FIELDS}${discover?',caption':''}}}`;
     const url = new URL(`https://graph.facebook.com/${version}/${accountId}`); url.searchParams.set('fields', fields);
     let response, data;
     try { response = await fetchImpl(url.href, {headers:{Authorization:`Bearer ${accessToken}`},redirect:'error',signal:AbortSignal.timeout(15000)}); data = await response.json(); }
@@ -57,6 +58,11 @@ async function discoverAccount({username, accountId, accessToken, version='v27.0
     followers = profile.followers_count; pages++;
     if (!followers) return {username,status:'unavailable',reason:'missing_followers',pages,candidates,examined};
     for (const media of profile.media.data) {
+      if (discover) {
+        biography=profile.biography || '';
+        for (const match of String(media.caption||'').matchAll(/@([a-z0-9._]{1,30})/gi))
+          mentions.add(match[1].toLowerCase().replace(/\.+$/,''));
+      }
       examined.total++;
       if (media.media_type !== 'VIDEO') { examined.nonVideo++; continue; }
       if (!isCount(media.view_count)) { examined.missingViews++; continue; }
@@ -73,7 +79,7 @@ async function discoverAccount({username, accountId, accessToken, version='v27.0
     cursor = next;
   }
   if (cursor) truncated = true;
-  return {username,status:truncated ? 'partial' : 'complete',reason:truncated ? 'page_limit' : null,followers,pages,candidates,examined};
+  return {username,...(discover?{mentions:[...mentions],biography}:{}),status:truncated ? 'partial' : 'complete',reason:truncated ? 'page_limit' : null,followers,pages,candidates,examined};
 }
 async function scanAccounts(options) {
   const parsed = parseAccounts(options.text), accounts=[];
