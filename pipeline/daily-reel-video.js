@@ -42,7 +42,7 @@ async function render(input,dir,copy,fallback) {
     }
   }
   const mark = path.join(path.dirname(dir),'mark.png');
-  const label = "Kobe's Betting Hub";
+  const label = '@thbettinghub';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="68">
     <g font-family="DejaVu Sans,sans-serif" font-size="32" text-anchor="middle">
       <text x="221" y="46" fill="black" stroke="black" stroke-width="4" opacity=".58">${label}</text>
