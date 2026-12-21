@@ -13,6 +13,8 @@ const membershipConfigPattern = /window\.__KBH_MEMBERSHIP_CONFIG__ = Object\.fre
 
 const guideFiles = [
   'guides/index.html',
+  'guides/nba-player-props.html',
+  'guides/nfl-receiving-props.html',
   'guides/guide.css',
   'guides/learning.css',
   'guides/reading.css',
