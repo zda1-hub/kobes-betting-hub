@@ -51,7 +51,12 @@ function buildDailyHighlight(rows, endDate) {
   const chosen = records.slice(0, 2);
   if (!chosen.length) return { status: 'NO_VERIFIED_STANDOUT', startDate, endDate, published: published.length, records: [] };
   const lines = chosen.map(record => `${record.name}: ${record.wins}-${record.losses} on ${record.sample} verified settled plays`).join('\n');
-  const text = `some numbers from the last 7 days caught my eye 👀\n\n${lines}\n\nthat's the full verified record for each source in this window, losses included. every play is in the tracker.\n\n21+ | not a guarantee`;
+  // The draft covers yesterday. Offer a trial on Monday, Wednesday and Friday.
+  const day = new Date(endDate + 'T00:00:00Z').getUTCDay();
+  const offer = [0, 2, 4].includes(day)
+    ? "\n\nwant the full card and the writeups behind the plays? try vip free for 2 days. card required, then $32.99/month unless you cancel before the trial ends.\n<https://kobesbettinghub.com/join?utm_source=discord&utm_medium=organic&utm_campaign=jan31_vip&utm_content=recap_" + endDate + ">"
+    : '';
+  const text = `some numbers from the last 7 days caught my eye 👀\n\n${lines}\n\nthat's the full verified record for each source in this window, losses included. every play is in the tracker.${offer}\n\n21+ | not a guarantee`;
   const digest = createHash('sha256').update(JSON.stringify([endDate, chosen, text])).digest('hex').slice(0, 16);
   return { status: 'READY', startDate, endDate, published: published.length, records: chosen, text, digest,
     marker: `${MARKER} ${endDate} ${digest}` };

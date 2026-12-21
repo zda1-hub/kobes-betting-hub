@@ -33,7 +33,8 @@ test('welcome copy uses real channel mentions and fails closed if one is missing
   const { guild } = fixture();
   const copy = resolveWelcomeMessage(guild);
   assert.equal((copy.match(/<#1>/g) || []).length, 2);
-  assert.match(copy, /graded right in <#1>, wins AND losses\. 26-17 since sep 22/);
+  assert.match(copy, /graded right in <#1>, wins AND losses\. our earlier 26-17 run started sep 22/);
+  assert.match(copy, /utm_content=welcome_pin/);
   assert.match(copy, /<#2>/);
   assert.match(copy, /want your name on the truck\? → #how-to-get-on-the-truck/);
   guild.channels.cache.set('truck', { id:'truck', name:'how-to-get-on-the-truck', type:ChannelType.GuildText });
