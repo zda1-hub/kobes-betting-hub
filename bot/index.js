@@ -43,7 +43,7 @@ const { buildLogRecapEmbeds, isPublishedRow, recapRows } = require('./lib/recap'
 const { buildCapperRecap } = require('./lib/capper-recap');
 const { MARKER: DAILY_HIGHLIGHT_MARKER, buildDailyHighlight, payload: dailyHighlightPayload,
   heldPayload: dailyHighlightHeldPayload,
-  parseButton: parseDailyHighlightButton, previousArizonaDate } = require('./lib/daily-highlight');
+  exampleDraft, exampleDay, parseButton: parseDailyHighlightButton, previousArizonaDate } = require('./lib/daily-highlight');
 const { createRecapApprovals, recapApprovalGroups } = require('./lib/recap-approvals');
 const { reviewWindow } = require('./lib/recap-schedule');
 const recapWorkflow = require('../data/recap-workflow.json');
@@ -479,7 +479,16 @@ async function prepareDailyHighlightDraft() {
         grade: async () => ({ status: 'PENDING', reason: 'Daily highlight only reads existing verified grades.' }) });
       windowRows.push(...result.rows);
     }
-    const draft = buildDailyHighlight(windowRows, date);
+    let draft = buildDailyHighlight(windowRows, date);
+    if (draft.status === 'NO_VERIFIED_STANDOUT' && exampleDay(date) && freePickChannelId) {
+      try {
+        const free = await approvedTextChannel(freePickChannelId);
+        if (free.guildId === channel.guildId && free.name.includes('free-picks')) {
+          const recent = await free.messages.fetch({ limit: 10 });
+          draft = exampleDraft(date, recent.values(), client.user.id) || draft;
+        }
+      } catch { console.warn('Free pick example unavailable. Keeping the highlight hold.'); }
+    }
     if (draft.status !== 'READY') {
       if (dailyHighlightHeldLogDate !== date) console.log(`Daily social highlight held for ${date}: ${draft.status}; ${draft.published} published individual plays in the 7-day window.`);
       dailyHighlightHeldLogDate = date;

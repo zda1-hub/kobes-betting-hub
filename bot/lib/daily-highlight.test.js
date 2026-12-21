@@ -63,3 +63,19 @@ test('only three weekly verified recap drafts offer VIP and bind the dated link 
   }
   assert.deepEqual(offers, [6,8,10]);
 });
+
+test('private example only uses recent bot free picks on campaign days', () => {
+  const {exampleDraft} = require('./daily-highlight');
+  const m = { author:{id:'bot'}, createdTimestamp:100, url:'https://discord.com/channels/1/2/3',
+    embeds:[{description:"**Ja'Marr Chase**\n*Bengals*\nover 26.5 longest reception (-118)\n\n- example"}] };
+  const run = (date, item=m) => exampleDraft(date,[item],'bot',200);
+  for (const date of ['2026-12-20','2026-12-22','2026-12-24']) {
+    const d = run(date);
+    assert.match(d.text,/Chase over 26.5 longest reception/);
+    assert.equal(parseButton(payload(d).components[0].components[0].custom_id).digest,d.digest);
+    assert.doesNotMatch(d.text,/verified|wins|-118/);
+  }
+  for (const patch of [{author:{id:'human'}},{embeds:[]},{createdTimestamp:-2*86400000}])
+    assert.equal(run('2026-12-20',{...m,...patch}),null);
+  for (const day of ['2026-12-21','2027-01-31']) assert.equal(run(day),null);
+});
