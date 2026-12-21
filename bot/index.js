@@ -108,6 +108,7 @@ const { manualFreePickRecord } = require('./lib/manual-free-pick');
 const { createInjuryDelivery, injuryConfig } = require('./lib/injury-reports');
 const { createTelegramReader } = require('./lib/telegram-reader');
 const { createDailyWriteupBoard, manualFootballWriteupRow } = require('./lib/daily-writeup-board');
+const { freeOffer } = require('./lib/vip-trial');
 const { createFreeWriteupBoard } = require('./lib/free-writeup-board');
 const { archivedWriteupSource } = require('./lib/writeup-archive-source');
 const { revisePublishedWriteup } = require('./lib/published-writeup-edit');
@@ -2428,6 +2429,7 @@ async function syncApprovedPickToDailyQueue(entry) {
 }
 
 async function postAndLogOfficialPick({ channel, payload, entry, packet = null }) {
+  payload = freeOffer(payload, channel.id, freePickChannelId);
   entry = hydrateCanonicalPlayer(entry, packet);
   await recordPublicationAttempt(packet, { entry, payload });
   try {
@@ -2873,7 +2875,7 @@ async function handleShareWriteupToFree(interaction) {
     throw new Error('This share is already being processed. Check the free-play channel before retrying.');
   const embed = { ...source.embeds[0].toJSON(), color: 0x2B90D9,
     footer: { text: mirrorMarker(row.pick_id) } };
-  const freeMessage = await freeChannel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+  const freeMessage = await freeChannel.send(freeOffer({ embeds: [embed], allowedMentions: { parse: [] } }, freeChannel.id, freePickChannelId));
   state.status = 'PUBLISHED';
   state.freeReference = discordPostReference(freeChannel, freeMessage);
   state.publishedAt = new Date().toISOString();

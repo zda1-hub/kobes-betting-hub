@@ -1,3 +1,4 @@
+const { withTrial, previewText } = require('./vip-trial');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -211,14 +212,14 @@ async function freeWriteupBoardPayload(rows, date) {
     const page = Math.floor(offset / 12) + 1;
     const name = `writeups-${date}-${page}.png`;
     const attachment = await sharp(Buffer.from(freeWriteupTableSvg(previews.slice(offset, offset + 12)))).png().toBuffer();
-    payloads.push({ allowedMentions: { parse: [] }, attachments: [],
+    payloads.push(withTrial({ allowedMentions: { parse: [] }, attachments: [],
       files: [{ attachment, name, description: 'Two-column writeup table. Player and team identities are hidden; prop lines and short source-backed breakdowns are visible.' }],
       embeds: [{ color: 0xFF7900, title: `Today's writeups · ${date}`,
-        description: 'Player and team names hidden. Full breakdowns in VIP.',
+        description: previewText(previews.slice(offset, offset + 12)),
         image: { url: `attachment://${name}` },
         footer: { text: `${FREE_BOARD_MARKER} · ${date} · ${page}` }
       }]
-    });
+    }, 'daily_preview'));
   }
   return payloads;
 }
@@ -260,7 +261,7 @@ function createFreeWriteupBoard({ channelFor, rowsFor, stateFile, operatingDate,
     let changed = false;
     for (const item of payload) {
       const marker = item.embeds[0].footer.text;
-      const signature = createHash('sha256').update(JSON.stringify(item.embeds)).update(item.files[0].attachment).digest('hex');
+      const signature = createHash('sha256').update(JSON.stringify([item.embeds, item.components])).update(item.files[0].attachment).digest('hex');
       const current = retained.get(marker);
       const index = desired.get(marker).index;
       const needsEdit = Boolean(current) && state.signatures?.[index] !== signature;
