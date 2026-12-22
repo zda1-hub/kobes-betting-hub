@@ -1,0 +1,11 @@
+.pick-archive{width:min(100% - 32px,840px);margin:0 auto 54px;overflow-wrap:anywhere}
+.pick-archive form{display:grid;gap:8px;margin:26px 0 12px;font-weight:700}
+.pick-archive input{width:100%;min-width:0;box-sizing:border-box;padding:14px;border:1px solid #aaa;border-radius:12px;font-size:16px;background:white;color:#16181d}
+.pick-archive output{font-size:14px;font-weight:500}
+.pick-archive a{color:#154a89;text-underline-offset:3px}
+.archive-list article{border-top:1px solid #cbc9c5;padding:22px 0}
+.archive-list h2{font-size:clamp(18px,3vw,25px);line-height:1.2;margin:14px 0 6px}
+.archive-list p{margin:6px 0 12px;line-height:1.5}
+.archive-list .grade{display:inline-block;border-radius:6px;background:#16181d;color:white;padding:5px 9px;font:700 13px/1.2 sans-serif;margin-right:8px}
+.archive-list .WIN{background:#1d6b44}
+.archive-list .LOSS{background:#9b2f25}

@@ -31,7 +31,11 @@ test('static deployment cannot read checkout artifacts from the other environmen
   const config = JSON.parse(await source('wrangler.site.jsonc'));
   assert.equal(config.assets.directory, './.public-site');
   assert.equal(config.env.staging.assets.directory, './.public-site-staging');
-  assert.equal(config.main, undefined);
+  assert.equal(config.main, 'cloudflare/free-pick-archive.mjs');
+  assert.deepEqual(config.assets.run_worker_first, ['/free-pick-archive','/free-pick-archive/*','/free-pick-sitemap.xml']);
+  assert.deepEqual(config.d1_databases.map(d=>d.binding), ['PICK_HISTORY']);
+  assert.equal(config.env.staging.d1_databases, undefined);
+  assert.doesNotMatch(await source(config.main), /staging|checkout|SUPABASE|STRIPE/i);
   assert.equal(config.env.staging.main, 'cloudflare/site-staging.mjs');
 });
 

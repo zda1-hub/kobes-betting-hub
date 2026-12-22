@@ -8,3 +8,4 @@ User-agent: GPTBot
 Allow: /
 
 Sitemap: https://kobesbettinghub.com/sitemap.xml
+Sitemap: https://kobesbettinghub.com/free-pick-sitemap.xml
