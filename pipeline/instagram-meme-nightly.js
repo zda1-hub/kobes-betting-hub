@@ -40,25 +40,52 @@ async function runNightly({ env = process.env, now = new Date(), query, readFile
     throw new Error('Instagram discovery failed; no credentials or provider responses logged');
   }
 }
-function startNightly({ env = process.env, query, reviewBatch, reviewTopup, log = console } = {}) {
-  if (!enabled(env)) { log.info?.('Instagram meme discovery is disabled or missing its credential.'); return null; }
-  const tick = async () => {
-    const now = new Date();
-    const day=phoenixDate(now);
-    const normalDue=phoenixHour(now) === 23 || env.INSTAGRAM_MEME_STARTUP_DATE === day;
-    const topupDue=env.INSTAGRAM_MEME_TOPUP_DATE === day;
-    if (!normalDue && !topupDue) return;
+const {rootFor,slots,gapClear}=require('./reel-slots');
+async function draftTick({env,reviewBatch,build,now=new Date(),query,log=console}){
+  const day=phoenixDate(now);
+  const root=rootFor(env);
+  const times=await slots(root,day,env.POSTS_PER_DAY);
+  // Prepare ahead of the first slot while the Phoenix caption budget is fresh.
+  if(phoenixHour(now)===0 && now.getUTCMinutes()>=5){
+    try{await fs.writeFile(path.join(root,day+'.prepare'),'started',{flag:'wx'});}
+    catch(e){if(e.code==='EEXIST')return;throw e;}
+    for(let i=1;i<=times.length;i++)await build(env,null,i);
+    return {status:'prepared'};
+  }
+  for(const [index,time] of times.entries()){
+    if(now.getTime()<time || now.getTime()>=time+15*60000)continue;
+    const claim=path.join(root,day+'.'+index+'.attempt');
+    try{await fs.writeFile(claim,String(time),{flag:'wx'});}
+    catch(e){if(e.code==='EEXIST')return;throw e;}
+    const result=await build(env,null,index+1);
+    if(env.AUTO_POST!=='true'||!['draft','prepared'].includes(result.status))return result;
+    if(!reviewBatch || phoenixDate()!==day || Date.now()>=time+15*60000)return {status:'expired'};
+    if(!await gapClear(root,Date.now()))return {status:'gap held'};
+    const prior=await query("SELECT 1 FROM instagram_meme_publications WHERE updated_at > NOW() - interval '3 hours' AND status IN ('published','creating','container_created','publishing') LIMIT 1");
+    if(!prior?.rows || prior.rows.length)return {status:'prior publication held'};
     try {
-      if (normalDue) log.info?.('Instagram meme discovery:', await runNightly({ env, now, query }));
-      if (env.INSTAGRAM_MEME_AUTO_REVIEW_ENABLED === 'true') {
-        const rows=await query("SELECT report FROM instagram_meme_discovery_runs WHERE phoenix_date=$1 AND status IN ('complete','partial')",[day]);
-        const report=rows?.rows?.[0]?.report;
-        if (report && normalDue && typeof reviewBatch === 'function') log.info?.('Instagram meme private review:', await reviewBatch(report,day));
-        if (report && topupDue && typeof reviewTopup === 'function') log.info?.('Instagram meme top-up:', await reviewTopup(report,day));
-      }
-    } catch (error) { log.error?.(error.message); }
+      return await reviewBatch({dailyDraft:result.target},day);
+    } catch(error) {
+      // Discord can be down before the callback reaches the publisher.
+      // Per-source claims also protect against a partially completed callback.
+      log.warn('Private receipt path unavailable',error.name);
+      return require('./reel-publisher').deliver(result.target,day,null,env);
+    }
+  }
+}
+function startNightly({env=process.env,reviewBatch,query,log=console}={}){
+  if(!enabled(env))return null;
+  let busy=false;
+  const tick=async()=>{
+    if(busy)return;
+    busy=true;
+    try{
+      const result=await draftTick({env,reviewBatch,query,build:require('./daily-reel').daily});
+      if(result)log.info('Daily Reel',result.status);
+    } catch(error){log.error('Daily Reel held',error.code||error.name);}
+    finally{busy=false;}
   };
   void tick();
-  return setInterval(() => void tick(), 5 * 60 * 1000);
+  return setInterval(tick,60000);
 }
-module.exports = { phoenixDate, phoenixHour, enabled, runNightly, startNightly };
+module.exports={phoenixDate,phoenixHour,enabled,runNightly,startNightly,draftTick};

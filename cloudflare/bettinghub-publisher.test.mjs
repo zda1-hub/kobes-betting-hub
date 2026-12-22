@@ -946,3 +946,13 @@ test('authorized owner request starts only its own read-only job in the backgrou
   assert.equal((await DB.prepare('SELECT status FROM war_room_requests WHERE id=?').bind(id).first()).status,'completed');
   DB.close();
 });
+
+test('only live updates quote the original free pick, no changes to writeups, picks or final replies',()=>{
+  const text='live checkpoint';
+  const payload=id=>workerTest.xPostPayload({id,body:text});
+  const prefix='breakdown-x-2135115921710522726-029e714a6ea4c0675d63-';
+  for(const slot of [90,91,92])assert.deepEqual(payload(prefix+slot),{text,quote_tweet_id:'2135115921710522726'});
+  for(const slot of ['00','01','02'])assert.deepEqual(payload(prefix+slot),{text,reply:{in_reply_to_tweet_id:'2135115921710522726'}});
+  assert.deepEqual(payload('free-x-0123456789'),{text});
+  assert.deepEqual(payload('result-x-123-01234567890123456789'),{text,reply:{in_reply_to_tweet_id:'123'}});
+});

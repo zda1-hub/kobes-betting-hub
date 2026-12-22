@@ -622,6 +622,33 @@ export async function handle(request, env, fetchImpl = fetch) {
   try {
     if (url.pathname === '/health' && request.method === 'GET') return json({ service: 'bettinghub-instagram', configured: configured(env), publishingEnabled: publishingEnabled(env), reelsEnabled: reelsEnabled(env), mode: publishingEnabled(env) ? reelsEnabled(env) ? 'story-and-reel-publisher' : 'story-publisher' : 'connection-only', workerVersion: env.CF_VERSION_METADATA?.id || null });
     if (url.origin !== origin(env)) return json({ error: 'NOT_FOUND' }, 404);
+    if (url.pathname === '/internal/instagram/reel-auth' && request.method === 'GET') {
+      const key = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
+      if (!key || !(env.INSTAGRAM_MEME_PUBLISH_SECRET?.length >= 32) || !await equal(key,env.INSTAGRAM_MEME_PUBLISH_SECRET))
+        return json({ error:'UNAUTHORIZED' },401);
+      if (!configured(env) || !reelsEnabled(env)) return json({ verified:false },503);
+      const row = await env.DB.prepare('SELECT * FROM instagram_connections_v2 WHERE target = ?').bind(STORAGE_TARGET).first();
+      if (!row || row.expires_at <= Date.now() || !SCOPES.every(scope=>JSON.parse(row.granted_scopes).includes(scope)))
+        return json({ verified:false },403);
+      const token = await decrypt(row.encrypted_token,env);
+      const get = async resource => {
+        const response = await fetchImpl('https://graph.instagram.com/'+env.INSTAGRAM_API_VERSION+'/'+resource,
+          { headers:{ Authorization:'Bearer '+token },redirect:'manual',signal:AbortSignal.timeout(10000) });
+        if (!response.ok) throw providerRejection(await readJson(response.body));
+        return readJson(response.body);
+      };
+      const media=url.searchParams.get('media');
+      if (media) {
+        if (!/^\d+$/.test(media) || !await env.DB.prepare("SELECT source_id FROM instagram_meme_deliveries WHERE media_id=? AND state='published'").bind(media).first())
+          return json({error:'NOT_FOUND'},404);
+        const {permalink}=await get(media+'?fields=permalink');
+        return json({permalink});
+      }
+      identity(await get('me?fields=user_id,username,account_type'),row.account_id);
+      const limit=await get(row.account_id+'/content_publishing_limit?fields=quota_usage,config');
+      const quota=limit.data?.[0];
+      return json({target:TARGET,verified:Number.isFinite(quota?.quota_usage) && quota.quota_usage < quota.config?.quota_total});
+    }
     if (url.pathname === '/internal/instagram/approved-meme') {
       if (request.method !== 'POST') return json({error:'METHOD_NOT_ALLOWED'},405);
       const supplied = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1] || '';
