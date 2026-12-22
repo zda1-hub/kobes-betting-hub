@@ -48,6 +48,8 @@ async function daily(env=process.env, reviewed=null,slot=0) {
   if (!reviewed && report.accounts.some(a=>[4,17,32,613,80004].includes(a.code))) throw Error('Meta rate limited. Resume next scan');
   const used = new Set(reviewed ? [] : (await query('SELECT source_id FROM instagram_meme_reviews')).rows.map(r=>String(r.source_id)));
   const ledger=path.join(root,'used.jsonl');
+  const attempts=reviewed ? new Set() : await require('./reel-attempts').reviewedSources(query);
+  const canSpend=require('./instagram-meme-batch').makeCanSpend(query);
   // Also reserve the local launch sample when this job first runs on Render.
   if (!reviewed) used.add('18360962389172724');
   const history=[];
@@ -68,9 +70,11 @@ async function daily(env=process.env, reviewed=null,slot=0) {
     used.add(receipt.sourceId);
     used.add(receipt.hash);
   }
+  if(!reviewed && !await canSpend())return {status:'daily caption limit reached'};
   for(const c of rank(report.candidates,pools.crossNiche,history)){
     const age=Date.now()-Date.parse(c.publishedAt);
-    if(!pool.includes(c.sourceAccount)||used.has(c.sourceId)||!c.mediaAvailable||age<0||age>14*86400000) continue;
+    if(attempts.has(String(c.sourceId))||!pool.includes(c.sourceAccount)||used.has(c.sourceId)||!c.mediaAvailable||age<0||age>14*86400000) continue;
+    attempts.add(String(c.sourceId));
     const tmp=await fs.mkdtemp(path.join(root,'.working-'));
     try {
       const input=path.join(tmp,'input.mp4');
@@ -86,11 +90,11 @@ async function daily(env=process.env, reviewed=null,slot=0) {
       const inspection=await inspect(input,tmp,env.REEL_ROYALTY_FREE_AUDIO);
       if(!inspection){console.log(c.sourceId,'duration or audio');continue;}
       const {framePaths,fallback}=inspection;
-      const copy=reviewed ? dailyCopy(reviewed) : await createMemeCopy({daily:true,avoid:[...angles].filter(Boolean),source:c,framePaths,env,canSpend:require('./instagram-meme-batch').makeCanSpend(query)});
+      const copy=reviewed ? dailyCopy(reviewed) : await createMemeCopy({daily:true,avoid:[...angles].filter(Boolean),source:c,framePaths,env,canSpend});
       if (!copy) throw Error('Unsafe copy');
       if(!reviewed && copy.status!=='draft'){
         console.log(c.sourceId,copy.reason);
-        if(['budget_unavailable','audit_unavailable','copy_failed'].includes(copy.reason)) break;
+        if(['budget_unavailable','audit_unavailable','copy_failed'].includes(copy.reason)) return {status:copy.reason};
         continue;
       }
       if(!reviewed && (angles.has(copy.angle)||captions.has(normalize(copy.lines))))continue;
@@ -110,7 +114,8 @@ async function daily(env=process.env, reviewed=null,slot=0) {
       console.warn('Candidate held',c.sourceId,e.code||e.name);
     } finally {await fs.rm(tmp,{recursive:true,force:true});}
   }
-  throw Error('No verified draft available');
+  if(reviewed) throw Error('No verified draft available');
+  return {status:'no eligible clip remaining'};
 }
 const {deliver}=require('./reel-publisher');
 module.exports={daily,deliver};

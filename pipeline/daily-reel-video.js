@@ -3,7 +3,7 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 const exec = promisify(require('node:child_process').execFile);
 const sharp = require('sharp');
-const ff = args => exec('ffmpeg', ['-nostdin','-loglevel','error','-threads','2',...args], {timeout:150000});
+const ff = args => exec('ffmpeg', ['-nostdin','-loglevel','error','-threads','1','-filter_threads','1',...args], {timeout:150000});
 async function probe(file) {
   const {stdout} = await exec('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file]);
   const {streams,format} = JSON.parse(stdout);
@@ -15,7 +15,7 @@ async function probe(file) {
 async function inspect(input, dir, localAudio) {
   const {duration,video,audio} = await probe(input);
   if (!video || !(duration>=6 && duration<=15 && Number(video.duration)>=6)) return null;
-  const {stderr} = audio ? await exec('ffmpeg',['-nostdin','-i',input,'-vn','-af','volumedetect','-f','null','-']) : {stderr:''};
+  const {stderr} = audio ? await exec('ffmpeg',['-nostdin','-threads','1','-filter_threads','1','-i',input,'-vn','-af','volumedetect','-f','null','-']) : {stderr:''};
   let fallback;
   if (!(Number(stderr.match(/max_volume: ([-.0-9]+)/)?.[1]) > -75)) {
     if (!localAudio || !path.isAbsolute(localAudio) || !(await probe(localAudio)).audio) return null;
@@ -52,12 +52,13 @@ async function render(input,dir,copy,fallback) {
   const {top,bottom,left,right}=copy;
   const crop='crop=iw*'+(100-left-right)+'/100:ih*'+(100-top-bottom)+'/100:iw*'+left+'/100:ih*'+top+'/100';
   const graph='[0:v]'+crop+',fps=30,scale=1080:1500:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[clip];[clip][2:v]overlay=(W-w)/2:H-h-64[marked];[marked]pad=1080:1920:(ow-iw)/2:420+(1500-ih)/2:white[v];[v][1:v]overlay=0:0:format=auto,format=yuv420p[out]';
-  await ff(['-i',input,'-i',bar,'-i',mark,...(fallback?['-stream_loop','-1','-i',fallback]:[]),'-filter_complex_threads','2','-filter_complex',graph,
+  await ff(['-i',input,'-i',bar,'-i',mark,...(fallback?['-stream_loop','-1','-i',fallback]:[]),'-filter_complex_threads','1','-filter_complex',graph,
     '-map','[out]','-map',fallback?'3:a:0':'0:a:0','-af','loudnorm=I=-16:TP=-1.5:LRA=11,apad',
-    '-t',String(Math.floor(duration*30)/30),'-c:v','libx264','-threads','2','-crf','18','-preset','veryfast',
+    '-t',String(Math.floor(duration*30)/30),'-c:v','libx264','-threads','1','-crf','18','-preset','veryfast','-tune','zerolatency','-maxrate','4M','-bufsize','4M',
     '-c:a','aac','-ar','48000','-b:a','160k','-movflags','+faststart','-map_metadata','-1',output]);
   const result=await probe(output);
   const {video:v,audio:a,duration:d}=result;
+  if ((await require('node:fs/promises').stat(output)).size > 9500000) throw Error('Reel exceeds attachment budget');
   if (!(v.width===1080 && v.height===1920 && v.codec_name==='h264' && v.avg_frame_rate==='30/1' &&
       a?.codec_name==='aac' && d>=6 && d<=15 && Number(v.duration)>=6 && Number(a.duration)>=d-.1)) throw Error('invalid output');
   for (const [label,time] of [['start',0],['middle',d/2],['end',Number(v.duration)-.05]]) {
