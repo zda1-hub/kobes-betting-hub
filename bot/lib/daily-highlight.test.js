@@ -20,7 +20,7 @@ test('draft includes only complete verified source records with losses and sampl
   const draft = buildDailyHighlight(rows, '2026-12-09');
   assert.equal(draft.status, 'READY');
   assert.match(draft.text, /PropFarmHQ: 8-2 on 10 verified settled plays/);
-  assert.match(draft.text, /21\+ \| not a guarantee$/);
+  assert.doesNotMatch(draft.text, /21\+|guarantee/i);
   assert.equal(payload(draft).components[0].components.length, 2);
   assert.deepEqual(parseButton(`daily-highlight:approve:2026-12-09:${draft.digest}`),
     { action: 'approve', date: '2026-12-09', digest: draft.digest });

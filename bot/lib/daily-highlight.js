@@ -56,7 +56,7 @@ function buildDailyHighlight(rows, endDate) {
   const offer = [0, 2, 4].includes(day)
     ? "\n\nwant the full card and the writeups behind the plays? try vip free for 2 days. card required, then $32.99/month unless you cancel before the trial ends.\n<https://kobesbettinghub.com/join?utm_source=discord&utm_medium=organic&utm_campaign=jan31_vip&utm_content=recap_" + endDate + ">"
     : '';
-  const text = `some numbers from the last 7 days caught my eye 👀\n\n${lines}\n\nthat's the full verified record for each source in this window, losses included. every play is in the tracker.${offer}\n\n21+ | not a guarantee`;
+  const text = `some numbers from the last 7 days caught my eye 👀\n\n${lines}\n\nthat's the full verified record for each source in this window, losses included. every play is in the tracker.${offer}`;
   const digest = createHash('sha256').update(JSON.stringify([endDate, chosen, text])).digest('hex').slice(0, 16);
   return { status: 'READY', startDate, endDate, published: published.length, records: chosen, text, digest,
     marker: `${MARKER} ${endDate} ${digest}` };
@@ -108,7 +108,7 @@ function exampleDraft(endDate, messages, botId, now = Date.now()) {
       4: "curious what a writeup looks like? start with this free one."
     }[new Date(endDate+'T00:00:00Z').getUTCDay()];
     const text = hook+'\n\n'+match[1]+' '+match[2]+'\n'+m.url+
-      "\n\nwant the full card and writeups? try vip free for 2 days. card required, then $32.99/month unless you cancel before the trial ends.\n<https://kobesbettinghub.com/join?utm_source=discord&utm_medium=organic&utm_campaign=jan31_vip&utm_content=example_"+endDate+">\n\n21+ | not a guarantee";
+      "\n\nwant the full card and writeups? try vip free for 2 days. card required, then $32.99/month unless you cancel before the trial ends.\n<https://kobesbettinghub.com/join?utm_source=discord&utm_medium=organic&utm_campaign=jan31_vip&utm_content=example_"+endDate+">";
     const digest = createHash('sha256').update(text).digest('hex').slice(0,16);
     return { status:'READY', example:true, endDate, text, digest, marker: MARKER+' '+endDate+' '+digest,
       records:[{name:'Original free pick',references:[m.url]}] };

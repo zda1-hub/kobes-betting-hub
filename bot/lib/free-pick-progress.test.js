@@ -10,6 +10,7 @@ function fixture(){
 }
 test('checkpoints use actual unsigned totals including zero and do not grade',()=>{
   const f=fixture(),s=f.summary.header.competitions[0].status;
+  assert.doesNotMatch(checkpoint(f,now).body,/21\+|guarantee/i);
   assert.match(checkpoint(f,now).body,/0 receiving yards on 1 target/);
   s.type.name='STATUS_HALFTIME';s.period=2;f.entries[0].yards=28;
   assert.match(checkpoint(f,now).body,/need 13 yards/);

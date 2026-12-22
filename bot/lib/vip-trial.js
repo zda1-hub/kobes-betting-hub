@@ -1,4 +1,4 @@
-const terms = 'card required · then $32.99/month unless canceled before trial ends · 21+ | not a guarantee';
+const terms = 'card required · then $32.99/month unless canceled before trial ends';
 
 function trialRow(placement) {
   const url = new URL('https://kobesbettinghub.com/join');

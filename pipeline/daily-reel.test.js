@@ -9,7 +9,8 @@ const {crossNiche}=require('./daily-reel-pools.json');
 test('sample caption passes with footer, restricted variants held',()=>{
   const draft={usable:true,top:5,bottom:25,left:0,right:0,
     lines:['asked my boy which dog','he was betting tonight','he sent me game film'],hook:'i got him over 1.5 steals'};
-  assert.ok(dailyCopy(draft).caption.endsWith('21+ | not a guarantee'));
+  assert.ok(dailyCopy(draft).caption.endsWith('free picks in the bio link'));
+  assert.doesNotMatch(dailyCopy(draft).caption,/21\+|guarantee/i);
   for(const bad of ['lock','bet365','draft kings','profit','$','a—b','a-b','a−b']){
     assert.equal(dailyCopy({...draft,hook:bad}),null);
     assert.equal(dailyCopy({...draft,lines:[bad,'game film']}),null);
