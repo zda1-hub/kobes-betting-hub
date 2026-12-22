@@ -5,7 +5,11 @@
   "compatibility_date": "2026-09-12",
   "workers_dev": true,
   "preview_urls": false,
+  "main": "cloudflare/free-pick-archive.mjs",
+  "d1_databases": [{"binding":"PICK_HISTORY","database_name":"bettinghub-publisher","database_id":"e691ccde-f288-4e18-b85b-f93a0aeba9be"}],
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/free-pick-archive", "/free-pick-archive/*", "/free-pick-sitemap.xml"],
     "directory": "./.public-site",
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash"
