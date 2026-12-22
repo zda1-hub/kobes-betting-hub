@@ -454,7 +454,7 @@ function createGradingFetch(fetchImpl = fetch) {
   };
 }
 
-async function gradePickFromEspn(row, { fetchImpl = fetch, includeContext = false, parlayLeg = false } = {}) {
+async function gradePickFromEspn(row, { fetchImpl = fetch, includeContext = false, parlayLeg = false, onProgress } = {}) {
   const reviewed = reviewedAdjudication(row);
   if (reviewed) return reviewed;
   if (String(row.result || 'PENDING').toUpperCase() !== 'PENDING') return { status: 'SKIPPED', reason: 'Pick is already graded.' };
@@ -556,7 +556,16 @@ async function gradePickFromEspn(row, { fetchImpl = fetch, includeContext = fals
   } catch (error) {
     return { status: 'PENDING', reason: error.message };
   }
-  if (!completed(summary, event)) return { status: 'PENDING', reason: 'The ESPN event is not final.' };
+  if (!completed(summary, event)) {
+    if (onProgress && !parlayLeg) {
+      try {
+        const entries = athleteEntries(summary);
+        await onProgress({ event, summary, league, row, entries, spec: statSpec(row, entries, league),
+          comparison: directionAndLine(row), value: statValue });
+      } catch { console.warn('Free Pick checkpoint held for', row.pick_id); }
+    }
+    return { status: 'PENDING', reason: 'The ESPN event is not final.' };
+  }
   const summaryId = summary.header?.competitions?.[0]?.id;
   if (summaryId && String(summaryId) !== String(event.id)) return { status: 'PENDING', reason: 'The summary does not match the exact requested event ID.' };
   let source = `${league.url}${event.id}`;

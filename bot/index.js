@@ -1311,7 +1311,14 @@ async function autoGradePendingOfficialPicks(date, fetchImpl = fetch, freeOnly =
         groupedSourceReason = publicationGradeHold(row, null);
       }
     }
-    const grade = groupedSourceReason ? { status: 'PENDING', reason: groupedSourceReason } : await gradePickFromEspn(row, { fetchImpl });
+    const grade = groupedSourceReason ? { status: 'PENDING', reason: groupedSourceReason } : await gradePickFromEspn(row, {
+      fetchImpl,
+      onProgress: freeOnly && process.env.FREE_PICK_X_PROGRESS_ENABLED === 'true' ? async context => {
+        const progress = require('./lib/free-pick-progress');
+        const receipt = await progress.send(row, progress.checkpoint(context));
+        if (receipt) console.log('Free Pick X checkpoint', receipt);
+      } : undefined
+    });
     attempts.set(row.pick_id, grade);
     if (grade.status !== 'GRADED') {
       await recordGradeAttempt({
