@@ -18,7 +18,7 @@ function safeDraft(draft){
   const caption=draft.caption.trim();
   if(/https?:\/\/|www\.|@|#|\$|\b(?:guaranteed?|risk[ -]?free|free money|can't lose|cant lose|lock|profit|\d+(?:\.\d+)?\s*units?)\b/i.test(caption)) return null;
   if(!draft.betting_relevant && (tags.some(tag=>BETTING_TAG.test(tag)) || /\b(?:bet(?:ting)?|wager|sportsbook|parlay|odds|prop bets?|picks?)\b/i.test(caption))) return null;
-  return {caption:`${caption}\n\n21+ | not a guarantee\n\n${tags.join(' ')}`};
+  return {caption:`${caption}\n\n${tags.join(' ')}`};
 }
 async function createMemeCopy({daily=false,avoid=[],source,framePaths,env=process.env,fetchImpl=fetch,db=audit,request=auditedFetch,canSpend}){
   if(!/^\d{5,32}$/.test(String(source?.sourceId||'')) || !/^[\w.]{1,30}$/.test(source?.sourceAccount||'') ||
@@ -64,6 +64,6 @@ function dailyCopy(value) {
       top+bottom>48 || left+right>32) return null;
   const copy=[...lines,hook].join(' ');
   if (/[^a-z0-9 .,?!’':]|\b(?:lock\w*|profit\w*|dollars?|guarantee\w*|risk free|sportsbook\w*|draft\s?kings|fan\s?duel|bet\s?mgm|bet365|caesars|bet\w*book|fanatics|espn\s?bet|pointsbet|betonline|bovada|prizepicks|underdog|hard rock|bet rivers|novig|unlock|elevate|leverage|exclusive|premium|maximize|revolutionize)\b/i.test(copy)) return null;
-  return {angle:value.angle,lines,caption:hook+'\nfree picks in the bio link\n21+ | not a guarantee',top,bottom,left,right};
+  return {angle:value.angle,lines,caption:hook+'\nfree picks in the bio link',top,bottom,left,right};
 }
 module.exports.dailyCopy=dailyCopy;

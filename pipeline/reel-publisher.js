@@ -67,7 +67,7 @@ async function publish(dir,day,channel,env){
   const video=await fs.readFile(path.join(dir,'reel.mp4'));
   const digest=crypto.createHash('sha256').update(video).update(meta.caption).digest('hex').slice(0,16);
   if(meta.day!==day||meta.digest!==digest||!/^\d{5,32}$/.test(meta.sourceId)||
-    !/\bbio link\b/i.test(meta.caption)||!meta.caption.endsWith('21+ | not a guarantee')||
+    !/\bbio link\b/i.test(meta.caption)||!/\nfree picks in the bio link(?:\n21\+ \| not a guarantee)?$/.test(meta.caption)||
     /[\p{Dash}\p{Sc}]|\b(?:profit\w*|lock\w*|dollars?|sportsbook\w*|draft\s?kings|fan\s?duel|bet\s?mgm|bet365|caesars|fanatics|espn\s?bet|pointsbet|betonline|bovada|prizepicks|underdog|hard rock|bet rivers|novig)\b/iu.test([meta.caption,...meta.lines].join(' ')))
     throw Error('Invalid draft');
   const probe=JSON.parse((await exec('ffprobe',['-v','error','-show_streams','-show_format','-of','json',path.join(dir,'reel.mp4')])).stdout);

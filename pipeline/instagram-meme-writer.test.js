@@ -8,8 +8,8 @@ test('requires a safe, specific caption and distinct video-relevant tags',()=>{
  assert.equal(safeDraft({...good,caption:'place a bet on that robot'}),null);
  assert.equal(safeDraft({...good,hashtags:['#Basketball','#BuzzerBeater','#BuzzerBeater']}),null);
  assert.equal(safeDraft({...good,usable:false}),null);
- assert.equal(safeDraft(good).caption,'that last-second shot had the whole room frozen\n\n21+ | not a guarantee\n\n#Basketball #BuzzerBeater #NBA');
- assert.equal(safeDraft({...good,caption:'speed meets the robot',hashtags:['#Robotics','#AI','#Technology','#China']}).caption,'speed meets the robot\n\n21+ | not a guarantee\n\n#Robotics #AI #Technology #China');
+ assert.equal(safeDraft(good).caption,'that last-second shot had the whole room frozen\n\n#Basketball #BuzzerBeater #NBA');
+ assert.equal(safeDraft({...good,caption:'speed meets the robot',hashtags:['#Robotics','#AI','#Technology','#China']}).caption,'speed meets the robot\n\n#Robotics #AI #Technology #China');
  assert.ok(safeDraft({...good,betting_relevant:true,caption:'the odds changed fast',hashtags:['#SportsBetting','#LiveOdds','#Basketball']}));
 });
 test('writer fails closed on missing budget and records a genuine draft request',async()=>{

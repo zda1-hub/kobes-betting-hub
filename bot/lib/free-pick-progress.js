@@ -22,7 +22,6 @@ function checkpoint({event,summary,league,row,entries,spec,comparison,value},now
   const label=spec?.label;
   const name=spec?.player?.name;
   const prop=label&&name&&Number.isFinite(target)&&target>=0&&spec.category!=='football-combined';
-  const footer='\n\n21+ | not a guarantee';
   if(status.type.state!=='in'||until>0||!['STATUS_IN_PROGRESS','STATUS_HALFTIME','STATUS_END_PERIOD'].includes(status.type.name))return;
   const {period,displayClock:clock}=status;
   const half=status.type.name==='STATUS_HALFTIME';
@@ -60,7 +59,7 @@ function checkpoint({event,summary,league,row,entries,spec,comparison,value},now
     if(teams.length!==2||!teams.every(t=>/^[A-Z0-9]{2,6}$/.test(t.team?.abbreviation||'')&&/^\d+$/.test(String(t.score))))return;
     detail=teams.map(t=>t.team.abbreviation+' '+t.score).join('  |  ')+'\n\nhow we feeling?';
   }
-  return {slot:early?90:mid?91:92,body:stamp+' 🍿\n'+detail+footer};
+  return {slot:early?90:mid?91:92,body:stamp+' 🍿\n'+detail};
 }
 async function send(row,update,env=process.env,fetchImpl=fetch){
   if(!update||env.FREE_PICK_X_SYNC_ENABLED!=='true'||env.FREE_PICK_X_PROGRESS_ENABLED!=='true')return;
