@@ -1029,7 +1029,7 @@ async function enqueueXPost(request, env) {
       `UPDATE approved_posts SET status = 'publishing', last_error = NULL
        WHERE id = ? AND status = 'approved'`,
     ).bind(id).run();
-    if (claim.meta.changes === 1) await publishXPost({ id, body }, env, "queue_publish_now");
+    if (claim.meta.changes === 1) await publishXPost({ id, body, scheduledAt: new Date(scheduleTime).toISOString() }, env, "queue_publish_now");
     const current = await env.DB.prepare(
       `SELECT status, x_post_id AS xPostId, last_error AS lastError
        FROM approved_posts WHERE id = ?`,
@@ -1840,6 +1840,8 @@ async function publishXPost(post, env, triggerType) {
   try {
     const replyMatch = /^(?:result-x-\d{1,25}-[a-f0-9]{20}|breakdown-x-\d{1,25}-[a-f0-9]{20}-\d{2})$/.test(post.id);
     const xBody = xPostPayload(post);
+    if (xBody.quote_tweet_id && !(Math.abs(Date.now()-Date.parse(post.scheduled_at ?? post.scheduledAt)) < 120000))
+      throw new Error('Expired live checkpoint');
     const token = await getUsableXToken(env, triggerType);
     const response = await auditedXFetch(env, CREATE_POST_ENDPOINT, {
       method: "POST",
@@ -1876,6 +1878,9 @@ function xPostPayload(post) {
   const resultMatch = /^result-x-(\d{1,25})-[a-f0-9]{20}$/.exec(post.id);
   const breakdownMatch = /^breakdown-x-(\d{1,25})-[a-f0-9]{20}-\d{2}$/.exec(post.id);
   if (resultMatch?.[1] === '0') throw new Error('Standalone free-pick result posts are disabled');
+  // The progress sender reserves 90..92 for live checkpoints only. Keep
+  // the same queue IDs across the switch to quotes to prevent a repeat.
+  if (breakdownMatch && /-9[012]$/.test(post.id)) return {text,quote_tweet_id:breakdownMatch[1]};
   return resultMatch || breakdownMatch
     ? { text, reply: { in_reply_to_tweet_id: (resultMatch || breakdownMatch)[1] } }
     : { text };

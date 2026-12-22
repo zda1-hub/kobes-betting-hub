@@ -633,8 +633,8 @@ export async function handle(request, env, fetchImpl = fetch) {
       const token = await decrypt(row.encrypted_token,env);
       const get = async resource => {
         const response = await fetchImpl('https://graph.instagram.com/'+env.INSTAGRAM_API_VERSION+'/'+resource,
-          { headers:{ Authorization:'Bearer '+token },redirect:'error',signal:AbortSignal.timeout(10000) });
-        if (!response.ok) throw new SafeError('GRAPH_CHECK_FAILED',502);
+          { headers:{ Authorization:'Bearer '+token },redirect:'manual',signal:AbortSignal.timeout(10000) });
+        if (!response.ok) throw providerRejection(await readJson(response.body));
         return readJson(response.body);
       };
       const media=url.searchParams.get('media');
