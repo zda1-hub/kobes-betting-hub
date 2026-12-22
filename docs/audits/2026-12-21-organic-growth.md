@@ -9,3 +9,7 @@ Changed index.html, join.html, guides/index.html, the sports betting Discord, NB
 The free pick archive audit lists the public Worker and asset changes. Updated robots.txt and sitemap.xml to expose the archive and daily sitemap. Added route, environment isolation and discovery assertions in scripts/home-refresh.test.mjs, scripts/search-indexing.test.mjs and scripts/organic-discovery.test.mjs. See the same date creator links and organic VIP report documents for private drafts and attribution limits.
 
 Local build and SEO checks passed for 29 main sitemap pages. All 32 targeted tests passed. Checked twelve built pages at 320, 390 and 1280 pixels with no document overflow. Reviewed screenshots and reinforced inline link styling. No creator messages sent. Paid attribution remains unknown. Local verification does not establish indexing or ranking.
+
+## Production follow-up
+
+Cloudflare site version d73bb3e4-5aad-42cb-a3b1-07cacd5954d4 deployed from df635cc on the growth branch. Verified all twelve affected public entry pages on kobesbettinghub.com and all 38 daily archive URLs with self-canonicals, original and final links, and a Join link. Google Search Console for the KBH domain in Dia reported Success and 38 discovered URLs for free-pick-sitemap.xml. That does not establish indexing, rank or paid acquisition. Production analytics storage matches the reported project. The consented browser request was inspected without submitting artificial production events. Recent ingestion is still unconfirmed.
