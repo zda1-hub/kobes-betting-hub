@@ -3,6 +3,24 @@ const {auditedFetch}=require('../../pipeline/api-client');
 const {freePickXPostId,safeXPostLength}=require('./free-pick-x');
 const {breakdownReplyId}=require('./free-pick-breakdown');
 
+function basketballReaction(first,actual,{direction,line},elapsed,slot){
+  if(direction==='UNDER'){
+    if(actual>line)return first+' did us dirty 😭';
+    if(actual===line)return 'please stop right there '+first+' 😭';
+    if(line-actual<=1)return 'get '+first+' on the bench 😭';
+    return actual>line*elapsed ? first+' chill out 😭' : 'stay quiet '+first+' 🤫';
+  }
+  if(direction!=='OVER')return;
+  if(actual>line)return first+' came through 🤝';
+  if(Math.floor(line)+1-actual===1)return 'one more '+first+' 😭';
+  if(actual<line*elapsed){
+    if(slot===90)return first+' needs to pick it up😒';
+    if(slot===91)return 'need a big second half from '+first+' 😭';
+    return first+' we’re running out of time 😭';
+  }
+  return slot===92 ? 'bring it home '+first+' 👀' : 'keep it going '+first+' 👀';
+}
+
 // Existing X thread transport: 00 is the full writeup, 90-92 are reserved
 // for the three checkpoints. D1's unique queue ID survives bot restarts.
 function checkpoint({event,summary,league,row,entries,spec,comparison,value},now=Date.now()){
@@ -45,6 +63,13 @@ function checkpoint({event,summary,league,row,entries,spec,comparison,value},now
     const entry=matches[0];
     const actual=spec.sum?spec.key.reduce((sum,k)=>sum+value(entry,k),0):spec.transform(value(entry,spec.key));
     if(!Number.isFinite(actual))return;
+    if(spec.category==='basketball'&&league.path.startsWith('basketball/')){
+      const slot=early?90:mid?91:92;
+      const elapsed=(period-seconds/(periodLength*60))/(college?2:4);
+      const body=basketballReaction(name.trim().split(/\s+/)[0],actual,comparison,elapsed,slot);
+      if(body)return {slot,body};
+      return;
+    }
     const diff=target-actual;
     const line=over?(diff>0?(label.startsWith('longest')?'need one for '+target+' 👀':'need '+diff+' more 👀'):'already over the line 👀'):
       (diff<0?'above the line right now 😬':diff===0?'one more puts us over 😅':'still under 👀');

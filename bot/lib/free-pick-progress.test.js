@@ -37,3 +37,37 @@ test('original X parent required, stable D1 id per checkpoint, switch off means 
   active=true;await send(row,update,env,request);await send(row,update,env,request);
   assert.equal(posts[0].id,posts[1].id);assert.match(posts[0].id,/^breakdown-x-123-.+-90$/);
 });
+
+function basketball(){
+  const f=fixture();
+  f.league.path='basketball/nba';
+  f.row={...row,selection:'Trae Young over 10.5 rebounds + assists'};
+  f.summary.header.competitions[0].status.displayClock='3:16';
+  f.entries=[{name:'Trae Young',category:'basketball',rebounds:0,assists:1}];
+  f.spec={label:'rebounds + assists',player:{name:'Trae Young'},category:'basketball',key:['rebounds','assists'],sum:true};
+  f.comparison.line=10.5;
+  return f;
+}
+test('live NBA quote reacts to pace without repeating the original pick',()=>{
+  const f=basketball();
+  assert.deepEqual(checkpoint(f,now),{slot:90,body:'Trae needs to pick it up😒'});
+  f.entries[0].rebounds=2;
+  assert.equal(checkpoint(f,now).body,'keep it going Trae 👀');
+  f.entries[0].assists=8;
+  assert.equal(checkpoint(f,now).body,'one more Trae 😭');
+  f.entries[0].assists++;
+  assert.equal(checkpoint(f,now).body,'Trae came through 🤝');
+  delete f.entries[0].rebounds;
+  assert.equal(checkpoint(f,now),undefined);
+});
+test('basketball reactions respect direction, push, halftime and late slots',()=>{
+  const f=basketball(),s=f.summary.header.competitions[0].status;
+  s.period=2;s.type.name='STATUS_HALFTIME';
+  assert.deepEqual(checkpoint(f,now),{slot:91,body:'need a big second half from Trae 😭'});
+  s.period=4;s.type.name='STATUS_IN_PROGRESS';
+  assert.deepEqual(checkpoint(f,now),{slot:92,body:'Trae we’re running out of time 😭'});
+  f.comparison.direction='UNDER';
+  assert.equal(checkpoint(f,now).body,'stay quiet Trae 🤫');
+  f.comparison.line=1;
+  assert.equal(checkpoint(f,now).body,'please stop right there Trae 😭');
+});
