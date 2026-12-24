@@ -448,6 +448,24 @@ async function prepareCalendarEditorialCards() {
   return { prepared, existing, channelId: channel.id, ids: drafts.map(draft => draft.slot.id) };
 }
 
+async function loadTrackerRows(start, date) {
+  const rows = await readPickLog();
+  const windowRows = [];
+  for (let day = start; day <= date; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+    const result = await gradeWagerRows({ rows, date: day, root: reviewQueueRoot,
+      file: path.join(path.dirname(pickLogPath()), `wager-results-${day}.json`),
+      grade: async () => ({ status: 'PENDING', reason: 'Daily highlight only reads existing verified grades.' }) });
+    windowRows.push(...result.rows);
+  }
+  return windowRows;
+}
+
+const runExpertTracker = require('./lib/expert-tracker').dailyTracker({
+  destination: process.env.EXPERT_RECAP_CHANNEL_ID, guildId: process.env.DISCORD_GUILD_ID,
+  channelFor: approvedTextChannel, history: calendarReviewMessages, load: loadTrackerRows,
+  expertId: expertPicksChannelId, writeups: writeupChannelIds(process.env)
+});
+
 async function prepareDailyHighlightDraft() {
   if (dailyHighlightInProgress || process.env.DAILY_HIGHLIGHT_DRAFTS_ENABLED === 'false') return;
   const at = process.env.DAILY_HIGHLIGHT_DRAFT_AT || '07:30';
@@ -471,15 +489,7 @@ async function prepareDailyHighlightDraft() {
     const date = previousArizonaDate();
     const markers = await calendarReviewMessages(channel, DAILY_HIGHLIGHT_MARKER);
     if ([...markers.keys()].some(marker => marker.startsWith(`${DAILY_HIGHLIGHT_MARKER} ${date} `))) return;
-    const rows = await readPickLog();
-    const start = new Date(Date.parse(`${date}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
-    const windowRows = [];
-    for (let day = start; day <= date; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
-      const result = await gradeWagerRows({ rows, date: day, root: reviewQueueRoot,
-        file: path.join(path.dirname(pickLogPath()), `wager-results-${day}.json`),
-        grade: async () => ({ status: 'PENDING', reason: 'Daily highlight only reads existing verified grades.' }) });
-      windowRows.push(...result.rows);
-    }
+    const windowRows = await loadTrackerRows(new Date(Date.parse(`${date}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10), date);
     let draft = buildDailyHighlight(windowRows, date);
     if (draft.status === 'NO_VERIFIED_STANDOUT' && exampleDay(date) && freePickChannelId) {
       try {
@@ -3846,6 +3856,9 @@ client.once(Events.ClientReady, async (readyClient) => {
   setInterval(() => void prepareCalendarEditorialCards()
     .then(receipt => { if (receipt.prepared) console.log('Private editorial calendar draft receipts:', JSON.stringify(receipt)); })
     .catch(error => console.error('Private editorial calendar drafts need attention:', error.message)), 6 * 60 * 60 * 1000);
+  const checkTracker = () => runExpertTracker().catch(error => console.error('Expert recap failed:', error.message));
+  checkTracker();
+  setInterval(checkTracker, 5 * 60 * 1000);
   void prepareDailyHighlightDraft().catch(error => console.error('Private daily highlight draft needs attention:', error.message));
   setInterval(() => void prepareDailyHighlightDraft()
     .catch(error => console.error('Private daily highlight draft needs attention:', error.message)), 60 * 60 * 1000);
