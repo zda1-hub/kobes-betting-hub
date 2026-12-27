@@ -7,7 +7,7 @@ const sharp = require('sharp');
 const { queue, schedule, due, validateItem, forbidden, dayNumber, mstStamp } = require('./road-to-truck-schedule');
 const { renderCard, renderDailyCard } = require('./road-to-truck-card');
 const { run, paidLeaderboard, enabled, processItem, postDaily, sendX, milestoneItem } = require('./run-road-to-truck');
-const { buildDaily, dayFromLaunch, hookForDate } = require('./truck-daily');
+const { buildDaily, dayFromLaunch, hookForDate, checkWall, withWallNames } = require('./truck-daily');
 
 test('active X templates fit after verified substitution; retired copy cannot pass', () => {
   for (const item of queue.filter(row => row.platform === 'x' && row.recurrence === 'referral_template')) {
@@ -93,8 +93,64 @@ test('milestone uses the verified paid VIP names on an attached X card and a val
   assert.equal(result.status,'posted');
   assert.match(posted.first_reply,/discord\.gg\/GVG54wNR3V/);
   assert.doesNotMatch(posted.first_reply,/\$|\$\{/);
+  assert.match(posted.text,/on the wall: VIP 1, VIP 2, .* VIP 10\n\n21\+ \| not a guarantee$/);
   assert.equal((await sharp(Buffer.from(posted.image_base64,'base64')).metadata()).width,1080);
   assert.ok(calls.some(call=>call.startsWith('PUT /assets/road_to_truck/truck-wall-milestone-10-')));
+});
+test('Tuesday and Friday attach the live roster to X even on quiet days, using a separate allowed asset key',async()=>{
+  const assets=(await import('../cloudflare/road-to-truck-assets.js')).default;
+  const env={TRUCK_PUBLISHER_URL:'https://publisher.test',ROAD_TO_TRUCK_SECRET:'test',
+    TRUCK_ASSET_URL:'https://assets.test',TRUCK_ASSET_SECRET:'test'};
+  const wallNames=['Driver','member #2','Brake Check'];
+  for(const date of ['2026-12-15','2026-12-18']) {
+    const item=schedule(date,1).find(row=>row.sourceId);
+    assert.equal(item.scheduled_at,mstStamp(date,12));
+    let stored,posted;
+    const fetchImpl=async(url,options={})=>{
+      const route=new URL(url).pathname;
+      if(route.endsWith('/daily')) return Response.json({spot:3,verifiedAt:new Date().toISOString(),
+        wallNames,newNames:[],topRef:'Unverified',topRefCount:0});
+      if(options.method==='PUT') return assets.fetch(new Request(url,options),{
+        ...env,TRUCK_ASSETS:{put:async(key,bytes)=>{stored={key,bytes:Buffer.from(bytes)};}}});
+      if(route.endsWith('/x')) {
+        posted=JSON.parse(options.body);
+        return Response.json({status:'already_handled'});
+      }
+      throw new Error('Unexpected route '+route);
+    };
+    const result=await processItem(env,item,'26-17',{fetchImpl});
+    assert.equal(result.status,'already_handled');
+    assert.equal(stored.key,'assets/road_to_truck/'+date+'.png');
+    const expected=await renderDailyCard({day:dayNumber(date),spot:3,wallNames});
+    assert.ok(stored.bytes.equals(expected.png));
+    assert.ok(Buffer.from(posted.image_base64,'base64').equals(expected.png));
+    assert.equal(posted.id,item.id);
+    assert.equal(posted.first_reply,item.first_reply);
+    assert.match(posted.first_reply,/kobesbettinghub\.com\/refer/);
+    assert.match(posted.text,/on the wall: Driver, Brake Check\n\n21\+ \| not a guarantee$/);
+    assert.doesNotMatch(posted.text,/member #|https?:|\$|\{X\}/);
+    await assert.rejects(()=>sendX(env,item,'26-17',fetchImpl),/Missing verified truck wall image/);
+  }
+});
+test('reject stale, incomplete and unsafe paid rosters and keep hidden or removed names out of hooks',()=>{
+  const base={spot:1,wallNames:['member #1'],startedAt:'2026-11-19',verifiedAt:new Date().toISOString()};
+  for(const verifiedAt of [undefined,'invalid',new Date(Date.now()-11*60000).toISOString(),
+    new Date(Date.now()+2*60000).toISOString()]) assert.throws(()=>checkWall({...base,verifiedAt}),/stale/);
+  for(const wallNames of [[],['Extra','Name'],[''],['@tag'],['bad@example.com'],['x.com/link'],['DraftKings'],['123456789012345678']])
+    assert.throws(()=>checkWall({...base,wallNames}),/verified paid VIP names/i);
+  assert.throws(()=>checkWall({...base,topRef:'private@example.com',topRefCount:2}),/verified paid VIP names/i);
+  const hidden=buildDaily({...base,newNames:['member #1','Former name']},'2026-12-12');
+  assert.match(hidden.skipReason,/no new public VIP names/);
+});
+test('caption names stay intact within the weighted limit and the lead is only mentioned once',()=>{
+  const input='Pilot joined the wall.\n\n21+ | not a guarantee';
+  const names=['Pilot','member #2',...Array.from({length:15},(_,i)=>'界'.repeat(17)+i)];
+  const result=withWallNames(input,names,'Pilot');
+  assert.equal(result.match(/Pilot/g).length,1);
+  assert.doesNotMatch(result,/member #/);
+  assert.ok(result.includes(names[2]));
+  assert.match(result,/\+\d+ more\n\n21\+ \| not a guarantee$/);
+  assert.ok(result.replace(/界/g,'xx').length<=280);
 });
 test('generated milestone first reply resolves the permanent Discord invite without blocked template syntax',()=>{
   const item=milestoneItem({spot:10,claimed_at:'2026-12-11T22:40:23.097Z'});
