@@ -79,3 +79,9 @@ body[data-membership-route] main>.referral-promo-banner{display:none}
 .membership-overview a{color:#2459a8;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .membership-overview a:focus-visible{outline:3px solid #2459a8;outline-offset:3px;border-radius:3px}
 .membership-overview .membership-overview-note{margin-top:28px;font-size:14px}
+
+.scene-value{display:block;font-size:clamp(15px,2vw,19px);line-height:1.25;margin:0 auto 6px;text-wrap:balance}
+.scene-sample{max-width:32rem;margin:auto;color:inherit;font-size:15px;line-height:1.45}
+.scene-sample summary{cursor:pointer;font-weight:700;padding:12px 0;text-decoration:underline;text-underline-offset:4px}
+.scene-sample p{margin:0 0 10px;text-align:left}
+.scene-sample a{color:inherit;text-decoration:underline}
