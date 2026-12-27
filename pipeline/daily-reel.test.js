@@ -34,13 +34,13 @@ async function folder(t){
 test('Phoenix offsets survive restarts, count and three hour cutoff',async t=>{
   const root=await folder(t);
   const times=await slots(root,'2026-12-21');
-  assert.equal(times.length,3);
+  assert.equal(times.length,5);
   assert.deepEqual(await slots(root,'2026-12-21','2'),times.slice(0,2));
-  for(const [i,utc] of ['16:00','20:30','00:30'].entries()){
-    const offset=(times[i]-Date.parse('2026-12-'+(i===2?'22':'21')+'T'+utc+':00Z'))/60000;
+  for(const [i,utc] of ['14:00','17:30','21:00','00:30','04:00'].entries()){
+    const offset=(times[i]-Date.parse('2026-12-'+(i>=3?'22':'21')+'T'+utc+':00Z'))/60000;
     assert.ok(offset>=5&&offset<=18);
   }
-  const dir=path.join(root,'2026-12-21-slot1');
+  const dir=path.join(root,'2026-12-21-slot5');
   await fs.mkdir(dir);
   await fs.writeFile(path.join(dir,'delivery.claim'),'');
   await fs.writeFile(path.join(dir,'delivery.json'),JSON.stringify({status:'published',confirmedAt:times[0]}));
@@ -58,7 +58,7 @@ test('one attempt per slot across restarts with publishing off by default',async
     await Promise.all([tick(),tick()]);
     await tick();
   }
-  assert.deepEqual(built,[1,2,3]);
+  assert.deepEqual(built,[1,2,3,4,5]);
 });
 
 test('review history skips yesterday’s rejected footage and today’s paid attempts across slots',async()=>{
@@ -89,7 +89,7 @@ test('overnight shortage stops retries and reports the actual prepared count',as
   const root=await folder(t);
   const result=await draftTick({env:{REEL_DRAFT_ROOT:root},now:new Date('2026-12-22T07:06:00Z'),
     build:async(_,__,slot)=>{assert.ok(slot<=2);return {status:slot===1?'draft':'budget_unavailable'};}});
-  assert.match(result.status,/1 of 3.*budget_unavailable/);
+  assert.match(result.status,/1 of 5.*budget_unavailable/);
 });
 
 test('prepared slots survive a depleted caption budget without another paid review',async t=>{
@@ -103,4 +103,14 @@ test('prepared slots survive a depleted caption budget without another paid revi
   assert.deepEqual(await daily(env,null,2),{status:'prepared',target:dir});
   await fs.writeFile(path.join(dir,'delivery.claim'),'claimed');
   assert.equal((await daily(env,null,2)).status,'already drafted');
+});
+
+test('five daily windows allow three hours even with jitter, late delivery and midnight rollover',async t=>{
+  const root=await folder(t);
+  const times=[...await slots(root,'2026-12-27'),...await slots(root,'2026-12-28')];
+  for(let i=1;i<times.length;i++)assert.ok(times[i]-times[i-1]>=195*60000);
+  await assert.rejects(slots(root,'2026-12-29','6'),/POSTS_PER_DAY/);
+  const existing=await slots(root,'2026-12-30','3');
+  assert.equal(existing.length,3);
+  assert.deepEqual(await slots(root,'2026-12-30'),existing);
 });

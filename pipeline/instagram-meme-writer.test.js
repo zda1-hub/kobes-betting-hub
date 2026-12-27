@@ -26,3 +26,20 @@ test('holds meme generation while the existing shared provider budget is near it
  const result=await createMemeCopy({source:{sourceId:'123456',sourceAccount:'account',permalink:'https://www.instagram.com/reel/abc/'},framePaths:['/unused'],env:{OPENAI_API_KEY:'fixture'},db,canSpend:async()=>{called=true;return true;}});
  assert.equal(result.reason,'budget_unavailable');assert.equal(called,false);
 });
+
+test('daily Reels can opt into monthly headroom but keep daily reserve and hard caps',async()=>{
+  const check=(usage,opt=true,daily=true,allowed=true)=>createMemeCopy({
+    daily,source:{sourceId:'123456',sourceAccount:'account',permalink:'https://www.instagram.com/reel/abc/'},
+    framePaths:['/unused'],env:{OPENAI_API_KEY:'fixture',REEL_MONTHLY_RESERVE_5_PERCENT:String(opt)},
+    db:{openAIBudgetStatus:async()=>({allowed,usage,limits:{dailyRequests:350,monthlyRequests:10000,dailyUsd:2,monthlyUsd:9}})},
+    canSpend:async()=>false
+  });
+  const current={monthlyRequests:8044,monthlyUsd:6.60};
+  assert.equal((await check(current,false)).limit,'monthlyRequests');
+  assert.equal((await check(current,true,false)).limit,'monthlyRequests');
+  assert.equal((await check(current)).limit,'dailyReviews');
+  assert.equal((await check({...current,dailyRequests:263})).limit,'dailyRequests');
+  assert.equal((await check({...current,monthlyUsd:8.56})).limit,'monthlyUsd');
+  assert.equal((await check({...current,monthlyRequests:9500})).limit,'monthlyRequests');
+  assert.equal((await check(current,true,true,false)).limit,'provider');
+});

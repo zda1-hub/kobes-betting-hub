@@ -61,7 +61,7 @@ async function daily(env=process.env, reviewed=null,slot=0) {
     used.add(sourceId); used.add(hash);
   }
   for(const dir of await fs.readdir(root)){
-    if(!/^\d{4}-\d{2}-\d{2}(?:-slot[123])?$/.test(dir))continue;
+    if(!/^\d{4}-\d{2}-\d{2}(?:-slot[1-5])?$/.test(dir))continue;
     const receipt=JSON.parse(await fs.readFile(path.join(root,dir,'caption.json')));
     if(receipt.day===day){
       angles.add(receipt.angle);
@@ -94,7 +94,7 @@ async function daily(env=process.env, reviewed=null,slot=0) {
       if (!copy) throw Error('Unsafe copy');
       if(!reviewed && copy.status!=='draft'){
         console.log(c.sourceId,copy.reason);
-        if(['budget_unavailable','audit_unavailable','copy_failed'].includes(copy.reason)) return {status:copy.reason};
+        if(['budget_unavailable','audit_unavailable','copy_failed'].includes(copy.reason)) return {status:copy.limit ? copy.reason+' '+copy.limit : copy.reason};
         continue;
       }
       if(!reviewed && (angles.has(copy.angle)||captions.has(normalize(copy.lines))))continue;

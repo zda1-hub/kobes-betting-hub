@@ -26,8 +26,13 @@ async function createMemeCopy({daily=false,avoid=[],source,framePaths,env=proces
      !Array.isArray(framePaths)||!framePaths.length||framePaths.length>6||!env.OPENAI_API_KEY || typeof canSpend!=='function') throw new Error('Meme copy setup incomplete');
   // Both the existing account budget and an explicit per-meme budget must allow a request.
   const budget=await db.openAIBudgetStatus(env);
-  const nearLimit=['dailyRequests','monthlyRequests','dailyUsd','monthlyUsd'].some(key=>Number.isFinite(budget.limits?.[key]) && Number(budget.usage?.[key]||0)>=budget.limits[key]*0.75);
-  if(!budget.allowed || nearLimit || await canSpend()!==true) return {status:'held',reason:'budget_unavailable'};
+  // An explicit opt in only adjusts the daily Reel job's monthly reserve.
+  // Keep all provider caps, the daily reserve and the 12 review limit.
+  const monthly=daily && env.REEL_MONTHLY_RESERVE_5_PERCENT==='true' ? 0.95 : 0.75;
+  const limit=['dailyRequests','monthlyRequests','dailyUsd','monthlyUsd'].find(key=>
+    Number.isFinite(budget.limits?.[key]) && Number(budget.usage?.[key]||0)>=budget.limits[key]*(key.startsWith('monthly')?monthly:0.75));
+  if(!budget.allowed || limit || await canSpend()!==true)
+    return {status:'held',reason:'budget_unavailable',limit:limit || (!budget.allowed?'provider':'dailyReviews')};
   const images=[];
   for(const file of framePaths){const bytes=await fs.readFile(file);if(!bytes.length||bytes.length>2*1024*1024)throw new Error('Invalid frame');images.push({type:'input_image',image_url:`data:image/jpeg;base64,${bytes.toString('base64')}`,detail:'low'});}
   const model=env.OPENAI_PICK_ANALYSIS_MODEL||'gpt-5.6-luna';
