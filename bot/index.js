@@ -3903,6 +3903,8 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.error('VIP trial notice needs attention:', error.message);
   }
+  require('./lib/daily-vip-sample').start(readyClient, freePickChannelId,
+    path.join(path.dirname(pickLogPath()), 'daily-vip-sample'));
   if (dailyWriteupBoard) {
     void dailyWriteupBoard.refresh()
       .then(receipt => console.log('Daily writeups board receipt:', JSON.stringify(receipt)))
