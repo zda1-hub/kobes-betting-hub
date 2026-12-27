@@ -49,7 +49,11 @@ async function draftTick({env,reviewBatch,build,now=new Date(),query,log=console
   if(phoenixHour(now)===0 && now.getUTCMinutes()>=5){
     try{await fs.writeFile(path.join(root,day+'.prepare'),'started',{flag:'wx'});}
     catch(e){if(e.code==='EEXIST')return;throw e;}
-    for(let i=1;i<=times.length;i++)await build(env,null,i);
+    for(let i=1;i<=times.length;i++){
+      const draft=await build(env,null,i);
+      if(!['draft','prepared','already drafted'].includes(draft?.status))
+        return {status:'prepared '+(i-1)+' of '+times.length+' • '+(draft?.status||'held')};
+    }
     return {status:'prepared'};
   }
   for(const [index,time] of times.entries()){

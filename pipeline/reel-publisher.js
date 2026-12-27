@@ -109,7 +109,7 @@ async function privateChannel(e){
   return channel;
 }
 async function one(e){
-  if(e.AUTO_POST!=='true'||process.argv[2]!=='--live'||!/^[123]$/.test(process.argv[3]))throw Error('Explicit live slot required');
+  if(e.AUTO_POST!=='true'||process.argv[2]!=='--live'||!/^[1-5]$/.test(process.argv[3]))throw Error('Explicit live slot required');
   const index=Number(process.argv[3]);
   const day=phoenixDate();
   const root=rootFor(e);
