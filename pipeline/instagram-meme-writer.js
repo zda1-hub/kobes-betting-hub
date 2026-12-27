@@ -26,9 +26,11 @@ async function createMemeCopy({daily=false,avoid=[],source,framePaths,env=proces
      !Array.isArray(framePaths)||!framePaths.length||framePaths.length>6||!env.OPENAI_API_KEY || typeof canSpend!=='function') throw new Error('Meme copy setup incomplete');
   // Both the existing account budget and an explicit per-meme budget must allow a request.
   const budget=await db.openAIBudgetStatus(env);
-  // An explicit opt in only adjusts the daily Reel job's monthly reserve.
+  // KBH approved the smaller monthly reserve for its scheduled Render Reels.
   // Keep all provider caps, the daily reserve and the 12 review limit.
-  const monthly=daily && env.REEL_MONTHLY_RESERVE_5_PERCENT==='true' ? 0.95 : 0.75;
+  const scheduledKBH=env.RENDER_SERVICE_ID==='srv-da6hvmijnfac73apb6v0' && env.AUTO_POST==='true';
+  const reserveOptIn=env.REEL_MONTHLY_RESERVE_5_PERCENT ?? String(scheduledKBH);
+  const monthly=daily && reserveOptIn==='true' ? 0.95 : 0.75;
   const limit=['dailyRequests','monthlyRequests','dailyUsd','monthlyUsd'].find(key=>
     Number.isFinite(budget.limits?.[key]) && Number(budget.usage?.[key]||0)>=budget.limits[key]*(key.startsWith('monthly')?monthly:0.75));
   if(!budget.allowed || limit || await canSpend()!==true)
