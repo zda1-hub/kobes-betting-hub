@@ -15,6 +15,7 @@ const {
 } = require('./audit-store');
 const { auditedFetch } = require('./api-client');
 const { supported: preservesSourceMetrics } = require('../bot/lib/source-reported-metrics');
+const { sanitizeExtraction } = require('../bot/lib/per-play-odds');
 
 const ROOT = path.join(__dirname, '..');
 const QUEUE_ROOT = path.join(ROOT, 'data', 'monitoring', 'x', 'review-queue');
@@ -48,12 +49,14 @@ const EXTRACTION_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['selection', 'player_name', 'line', 'odds_american', 'units', 'event', 'source_claims'],
+        required: ['selection', 'player_name', 'line', 'odds_american', 'odds_scope', 'odds_evidence', 'units', 'event', 'source_claims'],
         properties: {
           selection: { type: 'string' },
           player_name: { type: 'string' },
           line: { type: 'string' },
           odds_american: { type: 'string' },
+          odds_scope: { type: 'string', enum: ['individual', 'combined', 'unknown'] },
+          odds_evidence: { type: 'string' },
           units: { type: 'string' },
           event: { type: 'string' },
           source_claims: { type: 'array', items: { type: 'string' } }
@@ -110,6 +113,7 @@ function sourceContent(packet, imageDetail = configuredImageDetail()) {
       ? 'source_capper_name is the original capper explicitly credited on the graphic, caption, or signed Telegram post author. CAPPERS FREE is the relay channel, not the capper. A generic signature such as Anon is not a capper. Use an empty string if the original capper is not identifiable.'
       : 'source_capper_name is the original capper explicitly shown on the graphic, not the X reposting account. Use an empty string if no capper name is visible.',
     'plays must contain every clearly visible play, in display order. Include the unit size or dollar stake only on the play where it is visibly shown. Do not invent a unit size for other plays.',
+    'Odds must belong to that exact individual play. Never distribute a Same Game Parlay, SGP+, accumulator, boosted total, or group-header price across its legs. Set odds_scope to individual only when a price is explicitly printed for that exact selection and line; copy that selection, line and price verbatim into odds_evidence. Otherwise leave odds_american and odds_evidence empty and use combined or unknown scope. A price merely appearing elsewhere on the card is not evidence.',
     'For every player prop, extract the player’s full name into player_name and keep that name in the selection. If the player name is not clearly visible, leave player_name empty and record the ambiguity; never guess it from outside knowledge.',
     'For a multi-game card or parlay, put the exact matchup for each play in that play’s event field (for example, "Eastern Michigan @ Michigan State"). Do not use a generic title such as "CFB Lotto" as the event for every play.',
     'source_claims must contain only short, concrete claims that are explicitly visible in the post text or image. Copy the claim faithfully; do not calculate, update, complete, paraphrase into a stronger claim, or add any statistic from memory or outside knowledge. Omit any claim that is not visibly present.',
@@ -210,7 +214,7 @@ async function extractSourcePick(packet, { beforeOpenAIRequest, fetchImpl = fetc
       latency_ms: reusable.latency_ms,
       reused: true,
       source_only: true,
-      extraction: reusable.raw_structured_output.extraction,
+      extraction: sanitizeExtraction(reusable.raw_structured_output.extraction, packet.source),
       draft_status: 'WAITING_FOR_INDEPENDENT_VERIFICATION'
     };
   }
@@ -296,7 +300,7 @@ async function extractSourcePick(packet, { beforeOpenAIRequest, fetchImpl = fetc
   try {
     responseBody = await response.json();
     rawOutput = outputText(responseBody);
-    extraction = JSON.parse(rawOutput);
+    extraction = sanitizeExtraction(JSON.parse(rawOutput), packet.source);
   } catch (error) {
     const usage = usageFromResponse(responseBody);
     await finishExtractionRun(extractionRunId, {

@@ -17,7 +17,8 @@ const {
 const { isolatePlayPacket } = require('./play-evidence');
 
 const packet = {
-  source: { handle: 'ExampleSource', media_urls: ['https://example.com/pick.png'] },
+  source: { handle: 'ExampleSource', media_urls: ['https://example.com/pick.png'],
+    text: 'Jacob Misiorowski OVER 6.5 strikeouts -115\nTeam ML +120' },
   approval: { image_url: 'https://example.com/player-photo.png' },
   analysis: {
     status: 'SOURCE_EXTRACTED',
