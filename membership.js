@@ -154,9 +154,13 @@ document.querySelectorAll('[data-checkout]').forEach((button) => button.addEvent
   setCheckoutMessage('Step 1 of 2: connect the Discord account you want to use for Kobe’s VIP. No VIP access is granted until Stripe confirms your eligible payment.');
   const offer = button.dataset.checkout;
   const requestKey = offer;
-  const requestId = checkoutRequestId(requestKey);
+  let timeout;
   try {
+    const requestId = checkoutRequestId(requestKey);
+    const controller = new AbortController();
+    timeout = window.setTimeout(() => controller.abort(), 15000);
     const response = await fetch(checkoutEndpoint, {
+      signal: controller.signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Checkout-Request-Id': requestId },
       body: JSON.stringify({
@@ -190,7 +194,9 @@ document.querySelectorAll('[data-checkout]').forEach((button) => button.addEvent
   } catch (error) {
     buttons.forEach((item) => { item.disabled = false; });
     button.innerHTML = originalText;
-    setCheckoutMessage(error.message || 'Unable to open checkout right now. Please try again.');
+    setCheckoutMessage(error.name === 'AbortError' ? 'Connection timed out. Try again to connect Discord.' : error.message || 'Unable to open checkout right now. Please try again.');
+  } finally {
+    window.clearTimeout(timeout);
   }
 }));
 

@@ -52,6 +52,7 @@ function checkoutPage(fetchImpl, { config = productionConfig, search = '', histo
     addEventListener() {},
   };
   const window = {
+    clearTimeout() {},
     setTimeout(callback) { timers.push(callback); return timers.length; },
     clearTimeout() {},
     addEventListener() {},
@@ -70,6 +71,7 @@ function checkoutPage(fetchImpl, { config = productionConfig, search = '', histo
   vm.runInNewContext(source, {
     console,
     document,
+    AbortController,
     fetch: fetchImpl,
     URL,
     URLSearchParams,
@@ -246,4 +248,23 @@ test('retired promotion link uses the regular monthly checkout without a discoun
   assert.equal(requests[0].body.offer, 'monthly');
   assert.equal(requests[0].body.deal, undefined);
   assert.equal(page.assignedUrls[0], 'https://discord.com/oauth2/authorize');
+});
+
+test('stalled signup restores buttons and retries with the same checkout key', async () => {
+  const ids = [];
+  const page = checkoutPage(async (_, options) => {
+    ids.push(options.headers['X-Checkout-Request-Id']);
+    if (ids.length === 2) return Response.json({url:'https://discord.com/oauth2/authorize'});
+    return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+  });
+  page.buttons[0].dataset.checkout='monthly';
+  const attempt=page.buttons[0].click();
+  page.timers.at(-1)();
+  await attempt;
+  assert.match(page.checkoutMessage.textContent,/timed out/);
+  assert.ok(page.buttons.every(b=>!b.disabled));
+  await page.buttons[0].click();
+  assert.ok(ids[0]);
+  assert.equal(ids[0],ids[1]);
+  assert.equal(page.assignedUrls.length,1);
 });

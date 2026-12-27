@@ -31,6 +31,17 @@
   // Referral rewards apply to monthly memberships; keep the other offers private on referral arrivals.
   const arrival=new URLSearchParams(location.search);
   const discordFirst5=arrival.get('deal')==='discord-first5' && !arrival.has('checkout');
+  if(!home && !arrival.has('deal') && !arrival.has('checkout')){
+    const monthly=panel.querySelector('.scene-monthly');
+    monthly.insertAdjacentHTML('afterbegin','<strong class="scene-value">Get the full VIP card and Kobe’s writeups.</strong>');
+    panel.querySelector('.scene-tools').outerHTML=`<details class="scene-sample" data-membership-sales>
+      <summary>See a past VIP writeup breakdown</summary>
+      <p><strong>Jaylen Brown over 5.5 rebounds</strong> · Nov 4, 2026</p>
+      <p>Six boards was the number. Kobe looked at Brown’s minutes, how many rebounds he had a shot at and how that changed against slower teams.</p>
+      <p>He finished with <a href="https://statsdmz.nba.com/pdfs/20261104/20261104_PHIDET.pdf" target="_blank" rel="noopener noreferrer">7 rebounds</a>. One example, not a prediction.</p>
+    </details>`;
+    panel.querySelector('.scene-status').textContent='Connect Discord, then confirm your trial in Stripe. Card required. Cancel before the trial ends to avoid the first charge.';
+  }
   const cardStartsCheckout=!['success','connected'].includes(arrival.get('checkout'));
   const primaryCheckout=panel.querySelector('[data-primary-membership-checkout]');
   const originalCardLabel=card.getAttribute('aria-label');

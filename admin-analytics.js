@@ -238,7 +238,7 @@ function renderExecutive(d){
 }
 function renderTarget(d){
   const {activePaid,netAddsLast7}=d.scoreboard || {};
-  const goal=1000;
+  const goal=50;
   const paid=Number.isSafeInteger(activePaid)&&activePaid>=0 ? activePaid : null;
   const remaining=paid===null ? null : Math.max(0,goal-paid);
   const net=Number.isSafeInteger(netAddsLast7) ? netAddsLast7 : null;
@@ -254,7 +254,7 @@ function renderTarget(d){
   const format=value=>value===null ? 'Unavailable' : value.toFixed(2);
   metrics(document.querySelector('[data-target]'),[
     ['Active paid now',knownCount(paid)],
-    ['Gap to 1,000',knownCount(remaining)],
+    ['Gap to 50',knownCount(remaining)],
     ['Full days left',knownCount(days)],
     ['Net adds · last 7 days',knownCount(net)],
     ['Net per day · last 7',format(average)],
@@ -263,13 +263,22 @@ function renderTarget(d){
   let note;
   if(closed)note='The January 31 deadline has passed. The current count may differ from the closing count.';
   else if(days===null || paid===null)note='The paid count or refresh time is missing. Refresh to check the pace.';
-  else if(!remaining)note='At or above the goal. Keep 1,000 paid subscriptions active through January 31.';
+  else if(!remaining)note='At or above the goal. Keep 50 paid subscriptions active through January 31.';
   else if(lastDay)note='Today is the final day. The window closes at midnight MST.';
   else if(average===null)note='The seven-day net change is unavailable. The required pace uses the current paid count.';
   else if(average<required)note='The last seven days fell '+format(required-average)+' net adds per day short of the required pace.';
   else note='The last seven days met or exceeded the required pace.';
+  const {matured,firstPaidAfterTrial:converted}=d.conversion?.trialConversion || {};
+  if(remaining && days>2){
+    if(Number.isSafeInteger(matured) && matured>=10 && Number.isSafeInteger(converted) && converted>0 && converted<=matured){
+      const starts=Math.ceil(remaining*matured/converted);
+      note+=' '+converted+' of '+matured+' ended trials in the selected cohort converted. At that rate, filling the gap from new trials alone would take about '+starts+' trial starts ('+Math.ceil(7*starts/(days-2))+' per week through Jan 29 MST), assuming no cancellations or payment delays.';
+    }else if(matured>=10 && converted===0){
+      note+=' No first payments recorded from '+matured+' ended trials. Check trial access and payment failures before scaling.';
+    }else note+=' Select 30 days or All to check trial conversion. Estimates need at least 10 ended trials and a first payment.';
+  }
   document.querySelector('[data-target-note]').textContent=note;
-  const milestones=[25,50,100,250,500,750,goal];
+  const milestones=[10,15,25,35,goal];
   const next=milestones.find(value=>value>paid);
   document.querySelector('[data-target-milestones]').textContent=paid===null || !next || closed ? '' :
     'Next milestone · '+next.toLocaleString('en-US')+' paid ('+(next-paid)+' more)';
