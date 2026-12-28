@@ -35,14 +35,14 @@ function createEditorial(cfg){
   const dir=path.join(cfg.root,'daily-editorial');
   const file=id=>path.join(dir,id+'.json');
   let running=false;
-  async function send(c,id,d,revision=1){
+  async function send(c,id,d,revision=1,manual=false){
     const token=hash([id,revision,d]);
     const msg=await c.send({allowedMentions:quiet,nonce:token,enforceNonce:true,
       content:'**KBH • '+id+'**  |  private draft v'+revision+'\n'+(d.prompt||'Reply APPROVED or DENY. To revise, reply EDIT followed by the updated JSON.')+
         '\nApproval saves the decision here. No automatic social posting.',
       files:[{attachment:Buffer.from(JSON.stringify(d,null,2)),name:id+'.json'}]});
     await save(file(msg.id),{id,revision,d});
-    await save(file(id),{message:msg.id,revision,digest:hash(d),status:'PENDING_APPROVAL'});
+    await save(file(id),{message:msg.id,revision,manual,digest:hash(d),status:'PENDING_APPROVAL'});
     console.log('KBH editorial draft',id,msg.url);
   }
   async function tick(now=new Date(),force=false){
@@ -57,7 +57,7 @@ function createEditorial(cfg){
       const queue=async(id,d)=>{
         if(!d)return;
         const old=await read(file(id));
-        if(old&&((!force&&old.revision>1)||old.status!=='PENDING_APPROVAL'||old.digest===hash(d)))return;
+        if(old&&((old.manual??(old.revision>1))||old.status!=='PENDING_APPROVAL'||old.digest===hash(d)))return;
         await send(c,id,d,(old?.revision||0)+1);
       };
       for(const row of eligibleFreeRows(raw,date,cfg.free)){
@@ -111,8 +111,19 @@ function createEditorial(cfg){
       else console.log('KBH board held: insufficient verified anonymous trends',date,claims.length);
       console.log('KBH editorial ledger',end,JSON.stringify({yesterday:r.yesterday.length,decisions:r.story.whole_channel.total_graded,pending:r.open,types:Object.keys(items)}));
       if(!items.expertStory||!r.yesterday.some(x=>['W','L'].includes(x.outcome))||!r.story.whole_channel.total_graded||!cfg.recap||cfg.recap===cfg.review)return;
-      const dest=await cfg.channel(cfg.recap);
-      if(dest.guildId!==cfg.guild||!/(?:recap|exclusive.wins)/i.test(dest.name)||/approval|review/i.test(dest.name))return;
+      let dest;
+      try{dest=await cfg.channel(cfg.recap)}catch(err){
+        if(err.code!==10003)throw err;
+        const guild=cfg.client.guilds.cache.get(cfg.guild);
+        const candidates=[...(guild?.channels.cache.values()||[])].filter(ch=>ch.isTextBased()&&/recap|exclusive.wins|expert.wins/i.test(ch.name)&&!/approval|review/i.test(ch.name));
+        console.warn('KBH tracker missing destination',cfg.recap,JSON.stringify(candidates.map(ch=>[ch.id,ch.name])));
+        await queue('trackerReview-'+end,{status:'PENDING_APPROVAL',text:r.discord});
+        return;
+      }
+      if(dest.guildId!==cfg.guild||!/(?:recap|exclusive.wins)/i.test(dest.name)||/approval|review/i.test(dest.name)){
+        console.warn('KBH tracker destination needs review',cfg.recap);
+        return;
+      }
       const marker='tracker-'+end;
       const last=await read(file(marker));
       if(last?.digest===hash(r.discord))return;
@@ -161,7 +172,7 @@ function createEditorial(cfg){
         const d=old.d.options&&/^[1-5]$/.test(text)?old.d.options[+text-1]:JSON.parse(text.replace(/^EDIT\s+/i,''));
         if(!d||typeof d!=='object'||Array.isArray(d))throw Error('Invalid draft');
         if(/^EDIT/i.test(text)&&Object.keys(old.d).some(k=>!(k in d)))throw Error('Keep all keys in the draft');
-        await send(m.channel,old.id,{...d,status:'PENDING_APPROVAL'},old.revision+1);
+        await send(m.channel,old.id,{...d,status:'PENDING_APPROVAL'},old.revision+1,true);
       }else if(/^(APPROVED|DENY)$/.test(text)){
         if(text==='APPROVED')validate(old.d);
         const status=text==='APPROVED'?'APPROVED_TO_POST':'DENIED';
@@ -172,13 +183,17 @@ function createEditorial(cfg){
               const player=key(old.d.graphic_data.player_cutout.player_name);
               if(player.length<5||(await cfg.readRows()).some(r=>isPublishedRow(r)&&day(r.published_at)===day(new Date().toISOString())&&key(r.selection).includes(player)))throw Error('Choose a player outside today’s board');
             }
-            files.push({attachment:await poster(old.d),name:'approved.png'});
+            const plays=old.d.plays;
+            if(plays?.length>3){
+              if(plays.length>30)throw Error('More than ten graphics needed');
+              for(let i=0;i<plays.length;i+=3)files.push({attachment:await poster({...old.d,plays:plays.slice(i,i+3)}),name:'writeups-'+(1+i/3)+'.png'});
+            }else files.push({attachment:await poster(old.d),name:'approved.png'});
           }
           if(old.id.startsWith('expertStory-'))files.push({attachment:await story(old.d),name:'tracker.png'});
           if(old.id.startsWith('free-'))files.push({attachment:Buffer.from(await freeHtml(old.d.fields)),name:'free-play.html'});
         }
-        await save(file(old.id),{...state,status,by:m.author.id,d:{...old.d,status}});
-        await m.reply({content:old.id+' • '+status,files,allowedMentions:quiet});
+        const receipt=await m.reply({content:old.id+' • '+status,files,allowedMentions:quiet});
+        await save(file(old.id),{...state,status,receipt:receipt?.id,by:m.author.id,d:{...old.d,status}});
       }
     }catch(e){await m.reply({content:'Held for review. '+(e instanceof SyntaxError?'Send valid JSON after EDIT.':e.message.slice(0,120)),allowedMentions:quiet})}finally{running=false}
     if(refresh)await tick(new Date(),true);

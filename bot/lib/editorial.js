@@ -123,6 +123,13 @@ function board(rows,report,date,claims){
     const m=f.match(/\b(?:hit|cashed|cleared|over|under)\s+(?:in\s+)?(\d{1,2})\s*(?:of\s+(?:the\s+)?(?:last\s+)?|\/\s*L?)(\d{1,2})\b/i);
     if(m&&+m[1]<=+m[2]&&+m[2]>=5&&+m[1]/+m[2]>.55)hints.add('Hit in '+Number(m[1])+' of '+Number(m[2])+' games');
   }
+  // Use only completed recent runs by sources actually on this board.
+  const active=new Set(experts.map(e=>key(e.source)));
+  for(const sample of report.samples){
+    if(hints.size>=3)break;
+    if(!active.has(key(sample.source))||!['Last 7 Days','Last 30 Days'].includes(sample.label))continue;
+    hints.add('One active source went '+sample.record+' in the '+sample.label.toLowerCase());
+  }
   if(hints.size<3)return;
   return {status:pending,graphic_data:{player_cutout:{player_name:'',cutout_png_url:''},exclusive_plays_count:experts.length,writeups_count:writeups,hot_exclusives:hot},
     x_main_post:experts.length+' exclusive plays and '+writeups+' full writeups dropped.\n'+hot.map(r=>r.source+' '+r.record).join(' • ')+'\nSneak peek in the reply below.',
