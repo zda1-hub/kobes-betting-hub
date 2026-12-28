@@ -51,3 +51,11 @@ test('Free Play HTML requires all six facts and escapes copy',async()=>{
  const html=await freeHtml(fields);
  assert.match(html,/A &amp; B/);assert.match(html,/\(-115\)/);assert.doesNotMatch(html,/{{/);
 });
+test('board fallback uses completed runs of active sources only',()=>{
+ const rows=normalize([row(1)],cfg),r=report(rows,end);
+ const claims=['hit in 8 of 10 games','cleared 9 of 11 games'];
+ r.samples=[{source:'Other',record:'10–1',label:'Last 7 Days'}];
+ assert.equal(board(rows,r,end,claims),undefined);
+ r.samples[0].source='A';
+ assert.match(board(rows,r,end,claims).x_self_reply_teasers,/10–1 in the last 7 days/);
+});
