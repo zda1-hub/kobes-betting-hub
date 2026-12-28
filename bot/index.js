@@ -971,13 +971,7 @@ async function ingestManualFreePicks(date) {
   }
 }
 
-const freePickDelivery = createFreePickDelivery({
-  root: path.join(path.dirname(pickLogPath()), 'free-pick-delivery'),
-  channelId: freePickChannelId,
-  readRows: readPickLog,
-  ingest: ingestManualFreePicks,
-  paused: pickWorkflowPaused,
-  loadPacket: async (row) => {
+async function editorialPacket(row) {
     if (manualFreePackets.has(row.pick_id)) return manualFreePackets.get(row.pick_id);
     if (/^\d{8}-\d+-X$/.test(row.pick_id)) {
       try {
@@ -988,7 +982,25 @@ const freePickDelivery = createFreePickDelivery({
       }
     }
     return canonicalFreePacket(row);
-  },
+  }
+
+const editorial = require('./lib/editorial-review').createEditorial({
+  root: path.dirname(pickLogPath()), queue: reviewQueueRoot, client, readRows: readPickLog,
+  guild: recapWorkflow.guild_id, review: socialPostApprovalChannelId, vip: recapWorkflow.website_vip_role_id,
+  free: freePickChannelId, packet: editorialPacket, paused: pickWorkflowPaused,
+  recap: process.env.EXPERT_RECAP_CHANNEL_ID || process.env.RECAP_CHANNEL_ID, channel: approvedTextChannel,
+  experts: [...new Set([expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids])],
+  writeups: [...new Set([...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids])],
+  authorized: m => m.author.id === m.guild.ownerId || pickApproverUserIds.has(m.author.id)
+});
+
+const freePickDelivery = createFreePickDelivery({
+  root: path.join(path.dirname(pickLogPath()), 'free-pick-delivery'),
+  channelId: freePickChannelId,
+  readRows: readPickLog,
+  ingest: ingestManualFreePicks,
+  paused: pickWorkflowPaused,
+  loadPacket: editorialPacket,
   verifyPost: async (row) => {
     const ref = row.post_reference.match(/\/channels\/(\d+)\/(\d+)\/(\d+)$/);
     if (!ref || ref[2] !== freePickChannelId) return false;
@@ -3796,6 +3808,11 @@ async function refreshTrendsLauncher(readyClient) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
+  if (process.env.KBH_EDITORIAL_ENABLED !== 'false') {
+    const runEditorial = () => editorial.tick().catch(error => console.error('KBH editorial held:', error.message));
+    void runEditorial();
+    setInterval(runEditorial, 30 * 60 * 1000).unref();
+  }
   startMemePublisher({query:auditQuery,client:readyClient});
   const runPrivateMemeBatch = async (run,report,day) => {
     if (!socialPostApprovalChannelId || socialPostApprovalChannelId === pickApprovalChannelId) throw new Error('Private social review channel is not configured.');
@@ -4030,6 +4047,9 @@ client.on(Events.GuildMemberUpdate, async (before, after) => {
 client.on(Events.MessageCreate, async (message) => {
   if (message.author?.bot) return;
   try {
+    if (message.channelId === socialPostApprovalChannelId && process.env.KBH_EDITORIAL_ENABLED !== 'false') {
+      await editorial.reply(message).catch(error => console.warn('KBH editorial review held:', error.message));
+    }
     if (await relayMemberDm({ client, message, root: reviewQueueRoot })) return;
     await relayKobeReply({ client, message, root: reviewQueueRoot });
   } catch (error) {

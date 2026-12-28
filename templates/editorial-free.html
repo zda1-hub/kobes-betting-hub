@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Kobe's Betting Hub - Free Play Graphic</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,500;0,700;0,800;0,900;1,500&display=swap" rel="stylesheet">
+<style>
+:root {--bg-dark:#121212;--card-bg:#1A1A1A;--card-border:#2E2E2E;--orange:#FF5500;--text-white:#FFFFFF;--text-muted:#A3A3A3;}
+* {box-sizing:border-box;margin:0;padding:0;}
+body {width:1080px;height:1440px;font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background-color:var(--bg-dark);background-image:linear-gradient(rgba(255,255,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.03) 1px,transparent 1px);background-size:40px 40px;color:var(--text-white);padding:50px 56px 56px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;}
+.header {display:flex;align-items:center;gap:28px;padding-bottom:28px;border-bottom:2px solid #2A2A2A;margin-bottom:40px;}
+.free-play-badge {background-color:var(--orange);color:var(--text-white);font-size:36px;font-weight:900;letter-spacing:1px;padding:14px 36px;border-radius:999px;text-transform:uppercase;white-space:nowrap;}
+.brand-title-wrap {display:flex;flex-direction:column;gap:8px;}
+.brand-title {font-size:56px;font-weight:900;letter-spacing:-0.5px;text-transform:uppercase;line-height:1;}
+.brand-title span {color:var(--orange);}
+.brand-underline {height:6px;width:100%;background:linear-gradient(90deg,var(--orange) 0%,#993300 70%,transparent 100%);border-radius:3px;}
+.main-grid {display:grid;grid-template-columns:455px 1fr;gap:36px;flex:1;margin-bottom:36px;}
+.player-frame {position:relative;background-color:#161616;border:2px solid #3A3A3A;border-radius:12px;background-image:radial-gradient(rgba(255,255,255,0.08) 1.5px,transparent 1.5px);background-size:14px 14px;display:flex;align-items:flex-end;justify-content:center;overflow:visible;}
+.corner {position:absolute;width:34px;height:34px;border-color:var(--orange);border-style:solid;z-index:2;}
+.corner-tl {top:-2px;left:-2px;border-width:5px 0 0 5px;}
+.corner-tr {top:-2px;right:-2px;border-width:5px 5px 0 0;}
+.corner-bl {bottom:-2px;left:-2px;border-width:0 0 5px 5px;}
+.corner-br {bottom:-2px;right:-2px;border-width:0 5px 5px 0;}
+.player-glow {position:absolute;width:320px;height:500px;background:radial-gradient(circle,rgba(255,85,0,0.22) 0%,rgba(255,85,0,0) 70%);top:15%;z-index:1;pointer-events:none;}
+.player-img {position:relative;z-index:3;max-width:118%;max-height:98%;object-fit:contain;filter:drop-shadow(0 18px 28px rgba(0,0,0,0.85));transform:translateY(4px);}
+.right-col {display:flex;flex-direction:column;gap:28px;}
+.card {background-color:var(--card-bg);border:2px solid var(--card-border);border-radius:14px;position:relative;overflow:hidden;}
+.card::before {content:"";position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--orange) 0%,var(--orange) 35%,#2E2E2E 35%);}
+.play-card {padding:44px 36px 38px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px;}
+.player-name {font-size:50px;font-weight:900;text-transform:uppercase;letter-spacing:-0.5px;line-height:1.05;}
+.team-name {font-size:30px;font-weight:500;font-style:italic;color:var(--text-muted);margin-top:8px;}
+.prop-box {width:100%;border:3px solid var(--orange);border-radius:12px;background-color:#141414;padding:28px 20px;display:flex;flex-direction:column;gap:6px;}
+.prop-line {font-size:48px;font-weight:900;text-transform:uppercase;color:var(--text-white);}
+.prop-stat {font-size:38px;font-weight:800;text-transform:uppercase;color:var(--orange);}
+.prop-odds {font-size:46px;font-weight:900;color:var(--text-white);margin-top:2px;}
+.bullets-card {padding:36px 34px;flex:1;display:flex;flex-direction:column;justify-content:center;}
+.bullet-list {list-style:none;display:flex;flex-direction:column;gap:24px;}
+.bullet-list li {font-size:29px;font-weight:500;line-height:1.32;color:#F3F4F6;padding-left:28px;position:relative;}
+.bullet-list li::before {content:"•";color:var(--orange);font-size:38px;position:absolute;left:0;top:-6px;font-weight:900;}
+.bottom-card {padding:38px 42px;}
+.bottom-card .bullet-list {gap:20px;}
+.bottom-card .bullet-list li {font-size:28px;}
+</style>
+</head>
+<body>
+<div class="header">
+<div class="free-play-badge">FREE PLAY</div>
+<div class="brand-title-wrap">
+<div class="brand-title">KOBE'S <span>BETTING</span> HUB</div>
+<div class="brand-underline"></div>
+</div></div>
+<div class="main-grid">
+<div class="player-frame">
+<div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+<div class="player-glow"></div>
+<img class="player-img" src="{{PLAYER_CUTOUT_PNG_URL}}" alt="{{PLAYER_NAME}}">
+</div>
+<div class="right-col">
+<div class="card play-card">
+<div><div class="player-name">{{PLAYER_NAME}}</div><div class="team-name">{{TEAM_NAME}}</div></div>
+<div class="prop-box">
+<div class="prop-line">{{PROP_LINE}}</div>
+<div class="prop-stat">{{PROP_STAT}}</div>
+<div class="prop-odds">({{ODDS}})</div>
+</div></div>
+<div class="card bullets-card">
+<ul class="bullet-list">
+<li>{{BULLET_1}}</li><li>{{BULLET_2}}</li><li>{{BULLET_3}}</li>
+</ul></div></div></div>
+<div class="card bottom-card">
+<ul class="bullet-list">
+<li>{{BULLET_4}}</li><li>{{BULLET_5}}</li><li>{{BULLET_6}}</li>
+</ul></div>
+</body>
+</html>
