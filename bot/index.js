@@ -991,6 +991,13 @@ const editorial = require('./lib/editorial-review').createEditorial({
   guild: recapWorkflow.guild_id, review: socialPostApprovalChannelId, vip: recapWorkflow.website_vip_role_id,
   free: freePickChannelId, packet: editorialPacket, paused: pickWorkflowPaused,
   funnel: true,
+  preview: async (expanded,now) => {
+    const s=await dailyPreview({root:reviewQueueRoot,now,readRows:async()=>expanded,guild:recapWorkflow.guild_id,
+      experts:[expertPicksChannelId,...exclusiveRecapWorkflow.source_channel_ids],
+      writeups:[...writeupChannelIds(),...writeupRecapWorkflow.source_channel_ids]});
+    console.log('KBH graded blind preview',s?previewCopy(s).split('\n').slice(0,2).join(' '):'no verified sample');
+    return s && previewCopy(s);
+  },
   experts: [...new Set([expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids])],
   writeups: [...new Set([...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids])],
   authorized: m => m.author.id === m.guild.ownerId || recapWorkflow.reviewer_user_ids.includes(m.author.id) || pickApproverUserIds.has(m.author.id)
@@ -3829,11 +3836,6 @@ client.once(Events.ClientReady, async (readyClient) => {
   if (process.env.KBH_EDITORIAL_ENABLED !== 'false') {
     const runEditorial = () => editorial.tick().catch(error => console.error('KBH editorial held:', error.message));
     void runEditorial();
-    void dailyPreview({root:reviewQueueRoot,readRows:readPickLog,guild:recapWorkflow.guild_id,
-      experts:[expertPicksChannelId,...exclusiveRecapWorkflow.source_channel_ids],
-      writeups:[...writeupChannelIds(),...writeupRecapWorkflow.source_channel_ids]})
-      .then(s=>console.log('KBH blind preview',s?previewCopy(s).split('\n').slice(0,2).join(' '):'no verified sample'))
-      .catch(e=>console.warn('KBH preview held',e.code||e.name));
     setInterval(runEditorial, 30 * 60 * 1000).unref();
   }
   startMemePublisher({query:auditQuery,client:readyClient});

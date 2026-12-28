@@ -84,6 +84,11 @@ function createEditorial(cfg){
           const extraction=packet.analysis.extraction;
           const play=extraction.plays?.[0]||extraction;
           const fields={PLAYER_NAME:play.player_name||'',TEAM_NAME:play.team_name||'',PROP_LINE:play.line||'',PROP_STAT:play.market||'',ODDS:play.odds_american||'',PLAYER_CUTOUT_PNG_URL:''};
+          const split=d.x_main_post.split('\n')[0].match(/\b(over|under)\s+(\d+(?:\.\d+)?)\s+(.+?)\s+\([+−-]\d+\)$/i);
+          if(split){
+            fields.PROP_LINE=(split[1]+' '+split[2]).toUpperCase();
+            fields.PROP_STAT=split[3].toUpperCase();
+          }
           const facts=sourceEvidence(packet);
           for(let i=0;i<6;i++)fields['BULLET_'+(i+1)]=facts[i]||'';
           await queue('free-'+hash(row.pick_id),{...d,fields})}catch(e){console.warn('Free draft held',e.message)}
@@ -99,6 +104,12 @@ function createEditorial(cfg){
         if(!/^\d{4}-\d{2}-\d{2}$/.test(op))continue;
         const result=await gradeWagerRows({rows,date:op,root:cfg.queue,file:path.join(cfg.root,'wager-results-'+op+'.json'),grade:async()=>({status:'PENDING'})});
         expanded.push(...result.rows);
+      }
+      if(cfg.preview){
+        try{
+          const copy=await cfg.preview(expanded,now);
+          if(copy&&!await read(file('trendSample-v1')))await queue('trendSample-v1',{status:'PENDING_APPROVAL',review_copy:copy,destination:'Example of private trend response only'});
+        }catch(e){console.warn('KBH preview held',e.code||e.name)}
       }
       const rows=normalize(expanded,cfg);
       const r=report(rows,end,await read(file('overrides'),{}));
