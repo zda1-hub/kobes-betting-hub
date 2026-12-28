@@ -2,3 +2,21 @@
 @media(max-width:740px){.hub{display:block}.rooms{display:flex;overflow:auto}.rooms button{flex:none;width:auto}.brand{font-size:14px}nav{gap:4px}nav .row{margin-left:auto}.hub aside{margin-bottom:22px}.rooms button{font-size:14px}.actions{gap:5px}.actions button{font-size:14px}article{padding:14px 12px}.login{padding:21px}summary{font-size:15px;padding:10px}.actions svg{width:15px}nav a{font-size:13px}}
 @media(max-width:370px){.actions svg{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.helpbar{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:1050px;margin:auto;padding:12px 5%}
+.helpbar:has([role=alert]){position:fixed;z-index:8;bottom:8px;right:0}
+.desk[open]{display:flex;flex-direction:column;gap:12px;background:#121212;width:min(94vw,490px);max-width:94vw;height:min(82dvh,740px);padding:clamp(12px,4vw,22px);margin:auto;overflow:auto}
+.desk>section{overflow:auto;min-height:94px;flex:1}
+.desk button[aria-pressed=true]{border-color:#ff5500}
+.desk button,.helpbar button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.desk article,.desk .ticket{background:#222;padding:12px;margin:10px 0;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.desk .ticket{width:100%;text-align:left;justify-content:flex-start}
+.desk small{color:#ff914f;display:block}
+.desk form{display:flex;align-items:center;flex-wrap:nowrap}
+.desk textarea{min-height:54px;flex:1;resize:vertical;padding:8px;font:inherit}
+.desk form button,.desk [aria-label="Close panel"]{padding:10px;width:44px;flex:none}
+nav .desk button{background:#262626;font-size:16px;padding:10px 12px;border:1px solid #414141}
+nav .desk button[aria-pressed=true]{border-color:#ff5500}
+nav .desk .primary,nav button.question{color:#121212;background:#ff5500;padding:10px 12px}
+nav .desk .row{gap:10px;margin:0}
+nav .desk a{font-size:16px}

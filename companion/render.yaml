@@ -33,3 +33,11 @@ services:
         value: "1543282349960204449"
       - key: LEDGER_CHANNEL_ID
         value: "1587240434533400619"
+      - key: KBH_OWNER_ID
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: https://kobesbettinghub.com/

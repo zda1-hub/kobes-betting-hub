@@ -20,3 +20,23 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS oauth_states (
  state_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS support_threads (
+ id TEXT PRIMARY KEY, member TEXT NOT NULL, name TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('waiting','human','ai','closed')),
+ created INTEGER NOT NULL, deadline INTEGER NOT NULL, claimed INTEGER,
+ answered INTEGER, updated INTEGER NOT NULL, push_state TEXT NOT NULL DEFAULT 'pending'
+);
+CREATE INDEX IF NOT EXISTS support_due ON support_threads(state,deadline);
+CREATE INDEX IF NOT EXISTS support_inbox ON support_threads(member,updated DESC);
+CREATE TABLE IF NOT EXISTS support_messages (
+ id INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+ author TEXT NOT NULL CHECK(author IN ('member','human','ai')),
+ body TEXT NOT NULL, sent INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS support_history ON support_messages(thread,id);
+CREATE TABLE IF NOT EXISTS owner_commands (
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL, prompt TEXT NOT NULL, answer TEXT NOT NULL,
+ action TEXT, state TEXT NOT NULL, created INTEGER NOT NULL, decided INTEGER, receipt TEXT
+);
+CREATE TABLE IF NOT EXISTS help_settings (name TEXT PRIMARY KEY,value TEXT NOT NULL);

@@ -10,7 +10,7 @@ const {install}=require('./lib/session.cjs');
 const {createAuth}=require('./lib/oauth.cjs');
 const {createSync}=require('./lib/sync.cjs');
 const {loadEnvConfig}=require('@next/env');
-const routes=new Set(['/auth/discord','/auth/callback','/auth/logout','/api/me','/api/messages','/api/push','/api/trend']);
+const routes=new Set(['/api/support','/api/owner','/auth/discord','/auth/callback','/auth/logout','/api/me','/api/messages','/api/push','/api/trend']);
 
 function database(file){
   if(file!==':memory:')fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
@@ -64,6 +64,8 @@ function createServer({nextHandler,env=process.env,db,client}){
   const io=new Server(server,{allowRequest:(req,cb)=>cb(null,req.headers.origin===origin ||
     (!req.headers.origin&&req.headers['sec-fetch-site']==='same-origin')),serveClient:false});
   const sync=createSync({db,client,guild,auth,io,rules,env});
+  const desk=require('./lib/help.cjs').help({db,io,env,sync,guild,client,rules});
+  server.once('close',desk.stop);
   const cleanup=()=>{
     auth.prune();
     db.prepare('DELETE FROM synced_messages WHERE created_at<?').run(Date.now()-30*86400000);
@@ -97,10 +99,19 @@ function createServer({nextHandler,env=process.env,db,client}){
     }
     const a=await auth.identity(req);
     if(p==='/api/me'&&req.method==='GET'){
-      return send(200,{user:a?.user||null,channels:a?rules.map(r=>({id:r.id,name:r.name,...sync.perms(r,a)})):[],
+      return send(200,{user:a?{...a.user,owner:a.user.id===desk.owner}:null,supportReady:Boolean(desk.owner),channels:a?rules.map(r=>({id:r.id,name:r.name,...sync.perms(r,a)})):[],
         vapidKey:a&&sync.pushReady?env.VAPID_PUBLIC_KEY:'',ready:auth.ready()});
     }
     if(!a)return error(401,'Sign in with Discord');
+    if(p==='/api/support'||p==='/api/owner'){
+      if(p==='/api/owner'&&a.user.id!==desk.owner)return error(403,'Private.');
+      if(!['GET','POST'].includes(req.method))return error(405,'Unsupported method');
+      let data;
+      try{data=req.method==='GET'?{id:url.searchParams.get('id')}:await json(req)}
+      catch{return error(400,'Invalid body')}
+      if(!data||typeof data!=='object')return error(400,'Invalid request');
+      return p==='/api/owner'?desk.command(a.user,data,send):desk.support(a.user,data,send);
+    }
     if(p==='/api/messages'){
       const data=req.method==='POST'?await json(req):null;
       const r=sync.find(data?.channel||url.searchParams.get('channel'));
@@ -128,6 +139,7 @@ function createServer({nextHandler,env=process.env,db,client}){
     if(p==='/api/trend'&&req.method==='GET'){
       const r=rules.find(x=>x.kind==='TREND');
       if(!r||!sync.allowed(r,a))return error(403,'Trend search unavailable');
+      if(!a.user.vip&&desk.setting('preview')==='off')return send(200,{text:'free previews are paused. try vip free for 2 days',url:desk.setting('trial')||'https://kobesbettinghub.com/'});
       return send(200,await trend(env,a.user,r.id,guild));
     }
     return error(405,'Unsupported method');
