@@ -3,6 +3,8 @@ import {ChevronLeft,ChevronRight,ChevronDown,Check,X,Pencil,Archive,Layers,Radio
 import Shell,{api} from '../shell'
 const today=()=>new Date(Date.now()-25200000).toISOString().slice(0,10)
 const icons={'Instagram Reels':Clapperboard,'Instagram Stories':Picture,'Announcements & promos':Radio,'X posts':MessageSquare,Records:ChartNoAxesCombined,'Scheduled / Sent':Archive}
+const channelNames={'1539061878062583848':'free-picks','1571285899717771365':'trend-search-new','1555358321744019506':'expert-wins-sheet','1276995106779693088':'community-chat','1587240449549140119':'requests','1587240434533400619':'verified-ledger'}
+const readable=text=>text.replace(/<#(\d+)>/g,(match,id)=>channelNames[id]?'#'+channelNames[id]:match)
 function Card({item:i,decide}){
  const [mode,set]=useState(''),[copy,edit]=useState(i.copy),[note,reason]=useState(''),[image,swap]=useState(''),[err,error]=useState(''),[busy,wait]=useState(false)
  const pending=i.status==='Pending',media=image||i.media
@@ -18,7 +20,7 @@ function Card({item:i,decide}){
  }
  return <article><div className="line"><strong>{i.title}</strong><small><Clock3 size={14}/>{when}</small></div>
  {media&&(i.video&&!image?<video controls preload="metadata" src={media}/>:<img className="media" src={media} alt="Draft attachment"/>)}
- {mode==='edit'?<><textarea aria-label="Post copy" rows={7} value={copy} onChange={e=>edit(e.target.value)}/>{!i.video&&<label>Swap image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files[0];if(!file)return;if(file.size>3100000)return error('Choose an image below 3 MB.');const r=new FileReader();r.onload=()=>swap(r.result);r.readAsDataURL(file)}}/></label>}</>:<pre className={i.win?'win':''}>{i.copy}</pre>}
+ {mode==='edit'?<><textarea aria-label="Post copy" rows={7} value={copy} onChange={e=>edit(e.target.value)}/>{!i.video&&<label>Swap image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files[0];if(!file)return;if(file.size>3100000)return error('Choose an image below 3 MB.');const r=new FileReader();r.onload=()=>swap(r.result);r.readAsDataURL(file)}}/></label>}</>:<pre className={i.win?'win':''}>{readable(i.copy)}</pre>}
  {i.win&&<button onClick={win}>Download win card</button>}
  {i.comment&&<p>Pinned comment · {i.comment}</p>}
  {(i.error||i.missingMedia&&!image)&&<p className="issue"><AlertCircle size={17}/>{i.error||i.missingMedia}</p>}
