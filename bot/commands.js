@@ -151,6 +151,7 @@ const trendOptions = (command) => command
     .setMaxLength(10));
 
 module.exports = [
+  ...require('./lib/community-tools').commands,
   new SlashCommandBuilder().setName('meme-review').setDescription('Staff: send an edited, source-verified Reel for private review')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption(o=>o.setName('source_id').setDescription('Meta media ID from the discovery report').setRequired(true))

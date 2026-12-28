@@ -5,6 +5,7 @@ require('dotenv').config();
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, REST, Routes, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const communityTools = require('./lib/community-tools');
 const commands = require('./commands');
 const truckWall = require('./lib/truck-wall');
 const { research: researchNflTrend, formatResearch: formatNflTrend } = require('./trends/nfl-search');
@@ -522,10 +523,11 @@ const discordJoinAttributionEnabled = process.env.DISCORD_JOIN_ATTRIBUTION_ENABL
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
   GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.GuildMessageReactions,
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildMembers,
   GatewayIntentBits.DirectMessages
-], partials: [Partials.Channel] });
+], partials: [Partials.Channel, Partials.Message, Partials.Reaction] });
 const discordJoinAttribution = discordJoinAttributionEnabled ? createDiscordJoinAttribution({
   campaigns: parseCampaigns(process.env.DISCORD_INVITE_CAMPAIGNS_JSON),
   supabaseUrl: process.env.SUPABASE_URL,
@@ -986,12 +988,25 @@ async function editorialPacket(row) {
     return canonicalFreePacket(row);
   }
 
+let communityRecordRows;
+async function communityRecords(source){
+  const {normalize,day}=require('./lib/editorial');
+  const today=day(new Date().toISOString());
+  if(!communityRecordRows)return 'the verified ledger is refreshing. check again shortly.';
+  const rows=normalize(communityRecordRows,{guild:recapWorkflow.guild_id,
+    experts:[expertPicksChannelId,...exclusiveRecapWorkflow.source_channel_ids],
+    writeups:[...writeupChannelIds(),...writeupRecapWorkflow.source_channel_ids]});
+  const overrides=await fs.readFile(path.join(path.dirname(pickLogPath()),'daily-editorial','overrides.json'),'utf8')
+    .then(JSON.parse).catch(e=>{if(e.code==='ENOENT')return {};throw e;});
+  return communityTools.tracker(rows,source,today,overrides);
+}
 const editorial = require('./lib/editorial-review').createEditorial({
   root: path.dirname(pickLogPath()), queue: reviewQueueRoot, client, readRows: readPickLog,
   guild: recapWorkflow.guild_id, review: socialPostApprovalChannelId, vip: recapWorkflow.website_vip_role_id,
   free: freePickChannelId, packet: editorialPacket, paused: pickWorkflowPaused,
   funnel: true,
   preview: async (expanded,now) => {
+    communityRecordRows=expanded;
     const s=await dailyPreview({root:reviewQueueRoot,now,readRows:async()=>expanded,guild:recapWorkflow.guild_id,
       experts:[expertPicksChannelId,...exclusiveRecapWorkflow.source_channel_ids],
       writeups:[...writeupChannelIds(),...writeupRecapWorkflow.source_channel_ids]});
@@ -4104,7 +4119,13 @@ async function registerCommandsOnStart() {
   console.log(process.env.DISCORD_GUILD_ID ? 'Registered guild commands on startup.' : 'Registered global commands on startup.');
 }
 
+for(const [event,add] of [[Events.MessageReactionAdd,true],[Events.MessageReactionRemove,false]]){
+  client.on(event,(reaction,user)=>void communityTools.react(reaction,user,add)
+    .catch(()=>console.warn('Unable to synchronize sport alert preference')));
+}
 client.on(Events.InteractionCreate, async (interaction) => {
+  if(await communityTools.handle(interaction,{root:reviewQueueRoot,query:auditQuery,vip:vipRoleIds(),records:communityRecords})
+    .catch(()=>{console.warn('Community command unavailable');return true}))return;
   const highlightButton = interaction.isButton() ? parseDailyHighlightButton(interaction.customId) : null;
   if (highlightButton) {
     if (interaction.guildId !== process.env.DISCORD_GUILD_ID || interaction.channelId !== socialPostApprovalChannelId
