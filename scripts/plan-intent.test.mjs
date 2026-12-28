@@ -21,7 +21,7 @@ function join(suffix) {
   const nodes = {};
   const node = (top = 0) => ({
     dataset: {}, style: {}, open: false,
-    append() {}, prepend() {}, before() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {},
+    insertAdjacentHTML() {}, append() {}, prepend() {}, before() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {},
     getAttribute: () => null, closest: () => null, querySelectorAll: () => [],
     querySelector: key => nodes[key] ?? null,
     getBoundingClientRect: () => ({ top, height: 64 }),
@@ -32,7 +32,7 @@ function join(suffix) {
     ...node(), createElement: () => node(),
     body: { classList: { contains: () => false }, hasAttribute: key => key === 'data-membership-route' },
   };
-  for (const key of ['main', 'img', '.site-header', '.scene-plan-toggle', '[data-longer-checkout]',
+  for (const key of ['main', '.scene-monthly', '.scene-tools', '.scene-status', 'img', '.site-header', '.scene-plan-toggle', '[data-longer-checkout]',
     '[data-primary-membership-checkout]', '#membership-heading', 'summary', '[data-longer-plan][aria-pressed="true"]']) {
     nodes[key] = node();
   }

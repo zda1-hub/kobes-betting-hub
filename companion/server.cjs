@@ -10,7 +10,7 @@ const {install}=require('./lib/session.cjs');
 const {createAuth}=require('./lib/oauth.cjs');
 const {createSync}=require('./lib/sync.cjs');
 const {loadEnvConfig}=require('@next/env');
-const routes=new Set(['/api/support','/api/owner','/auth/discord','/auth/callback','/auth/logout','/api/me','/api/messages','/api/push','/api/trend']);
+const routes=new Set(['/api/correction','/api/operations','/api/highlights','/api/graphic','/api/ingest','/api/memberships','/api/support','/api/owner','/auth/discord','/auth/callback','/auth/logout','/api/me','/api/messages','/api/push','/api/trend']);
 
 function database(file){
   if(file!==':memory:')fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
@@ -19,11 +19,11 @@ function database(file){
   return db;
 }
 
-async function json(req){
+async function json(req,limit=12288){
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw Error('Expected JSON');
   const body=[];let total=0;
   for await (const chunk of req){
-    total+=chunk.length;if(total>12288)throw Error('Too large');
+    total+=chunk.length;if(total>limit)throw Error('Too large');
     body.push(chunk);
   }
   return JSON.parse(Buffer.concat(body).toString());
@@ -64,6 +64,10 @@ function createServer({nextHandler,env=process.env,db,client}){
   const io=new Server(server,{allowRequest:(req,cb)=>cb(null,req.headers.origin===origin ||
     (!req.headers.origin&&req.headers['sec-fetch-site']==='same-origin')),serveClient:false});
   const sync=createSync({db,client,guild,auth,io,rules,env});
+  const corrections=require('./lib/correction.cjs').corrections({db,env,guild});
+  const ops=require('./lib/operations.cjs').createOperations({db,io,env,sync});
+  const highlights=require('./lib/highlights.cjs').highlights({db,io,env,guild});
+  server.once('close',()=>{ops.stop();highlights.stop()});
   const desk=require('./lib/help.cjs').help({db,io,env,sync,guild,client,rules});
   server.once('close',desk.stop);
   const cleanup=()=>{
@@ -86,6 +90,14 @@ function createServer({nextHandler,env=process.env,db,client}){
       res.end(JSON.stringify(data));
     }
     const error=(status,message)=>send(status,{error:message});
+    if(p==='/api/ingest'){
+      const token=env.VIP_FEED_TOKEN||'';
+      const expected=Buffer.from('Bearer '+token),provided=Buffer.from(req.headers.authorization||'');
+      if(req.method!=='POST'||token.length<32||expected.length!==provided.length||
+        !require('node:crypto').timingSafeEqual(expected,provided))return error(403,'Private feed');
+      try{return send(200,highlights.ingest(await json(req,8*1024*1024)))}
+      catch{return error(400,'Check snapshot, publication dates and image.')}
+    }
     if(req.method!=='GET'&&req.headers.origin!==origin)return error(403,'Same origin required');
     if(p==='/auth/logout'&&req.method==='POST'){
       auth.logout(req,res);return send(200,{ok:true});
@@ -103,6 +115,33 @@ function createServer({nextHandler,env=process.env,db,client}){
         vapidKey:a&&sync.pushReady?env.VAPID_PUBLIC_KEY:'',ready:auth.ready()});
     }
     if(!a)return error(401,'Sign in with Discord');
+    if(p==='/api/graphic'&&req.method==='GET'){
+      const png=highlights.image(url.searchParams.get('id'),a.user.admin);
+      if(!png)return error(404,'Graphic unavailable');
+      res.writeHead(200,{'Content-Type':'image/png'});return res.end(png);
+    }
+    if(p==='/api/highlights'&&req.method==='GET'){
+      const view=highlights.list(a.user.admin);
+      if(a.user.admin)view.connected=client.isReady();
+      return send(200,view);
+    }
+    if(['/api/correction','/api/operations','/api/highlights','/api/memberships'].includes(p)){
+      if(!a.user.admin)return error(403,'Team only');
+      if(!['GET','POST'].includes(req.method))return error(405,'Method unavailable');
+      const data=req.method==='POST'?await json(req):{};
+      if(p==='/api/correction'){
+        try{return send(200,req.method==='GET'?corrections.list(a.user):await corrections.request(a.user,data))}
+        catch{return error(400,'Check winner, official evidence and correction note.')}
+      }
+      if(p==='/api/operations')return ops.route(a.user,data,send);
+      if(p==='/api/memberships'){
+        if(req.method==='GET')return send(200,await auth.memberships({op:'summary',actor:a.user.id}));
+        if(data?.op!=='repair'||!/^\d{17,20}$/.test(data.id))return error(400,'Check Discord ID');
+        return send(200,await auth.memberships({op:'repair',actor:a.user.id,id:data.id}));
+      }
+      try{highlights.act(data,a.user.id);return send(200,{ok:true})}
+      catch{return error(400,'Check action and winner ID')}
+    }
     if(p==='/api/support'||p==='/api/owner'){
       if(p==='/api/owner'&&a.user.id!==desk.owner)return error(403,'Private.');
       if(!['GET','POST'].includes(req.method))return error(405,'Unsupported method');

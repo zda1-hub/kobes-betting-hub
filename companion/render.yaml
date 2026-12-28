@@ -2,10 +2,11 @@ services:
   - type: web
     name: kbh-companion
     runtime: node
+    plan: 0.5c-512mb
     rootDir: companion
     buildCommand: npm ci && npm run build
     startCommand: npm start
-    autoDeploy: false
+    autoDeployTrigger: "off"
     disk:
       name: kbh-state
       mountPath: /var/data
@@ -34,10 +35,26 @@ services:
       - key: LEDGER_CHANNEL_ID
         value: "1587240434533400619"
       - key: KBH_OWNER_ID
-        sync: false
+        value: "1209660006383755265"
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
       - key: VAPID_SUBJECT
         value: https://kobesbettinghub.com/
+      - key: COMPANION_MEMBERSHIP_SECRET
+        sync: false
+      - key: VIP_FEED_TOKEN
+        sync: false
+      - key: WINNER_PRIVATE_DELIVERY
+        value: "false"
+      - key: BOARD_TOKEN
+        sync: false
+      - key: BOARD_BOT_ID
+        sync: false
+      - key: BOARD_CHANNEL_IDS
+        value: "1570287328918896680,1539135477355905094,1550684925718700172"
+      - key: CHAT_WEBHOOK_URL
+        sync: false
+      - key: VIP_CHAT_WEBHOOK_URL
+        sync: false

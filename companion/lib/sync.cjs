@@ -2,7 +2,7 @@ const {Events, WebhookClient,PermissionFlagsBits:P}=require('discord.js');
 const {rights,snapshot}=require('./access.cjs');
 const webpush=require('web-push');
 function createSync({db,client,guild,auth,io,rules,env=process.env}){
-  const hook=env.CHAT_WEBHOOK_URL?new WebhookClient({url:env.CHAT_WEBHOOK_URL}):null;
+  const hooks=new Map(['CHAT','VIP_CHAT'].filter(k=>env[k+'_WEBHOOK_URL']).map(k=>[k,new WebhookClient({url:env[k+'_WEBHOOK_URL']})]));
   const pushReady=!!(env.VAPID_PUBLIC_KEY&&env.VAPID_PRIVATE_KEY&&env.VAPID_SUBJECT);
   if(pushReady)webpush.setVapidDetails(env.VAPID_SUBJECT,env.VAPID_PUBLIC_KEY,env.VAPID_PRIVATE_KEY);
   const find=id=>rules.find(x=>x.id===id);
@@ -11,7 +11,7 @@ function createSync({db,client,guild,auth,io,rules,env=process.env}){
     const channel=channels(r?.id);
     if(!channel?.permissionsFor(client.user)?.has([P.ViewChannel,P.ReadMessageHistory]))
       return {locked:true,writable:false};
-    return rights(r,channel,a.member,a.user.vip,hook);
+    return rights(r,channel,a.member,a.user.vip,hooks.get(r.kind));
   };
   function allowed(rule,a){return a&&!perms(rule,a).locked}
   const save=db.prepare('INSERT INTO synced_messages(id,channel_id,created_at,body) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body');
@@ -33,7 +33,7 @@ function createSync({db,client,guild,auth,io,rules,env=process.env}){
   async function publish(rule,type,item){
     await Promise.all([...io.sockets.sockets.values()].map(async socket=>{
       const a=await auth.identity(socket.request,false);
-      if(!a)return socket.disconnect(true);
+      if(!a){socket.emit('refresh');return socket.disconnect(true)}
       if(allowed(rule,a))socket.emit(type,item);
     }));
   }
@@ -74,7 +74,11 @@ function createSync({db,client,guild,auth,io,rules,env=process.env}){
   handle(Events.MessageDelete,deleted);
   handle(Events.MessageBulkDelete,messages=>Promise.all([...messages.values()].map(deleted)));
   handle(Events.GuildMemberUpdate,(_,member)=>{
-    if(member.guild.id===guild)io.to('user:'+member.id).emit('refresh');
+    if(member.guild.id!==guild)return;
+    const room='user:'+member.id;
+    io.to(room).emit('refresh');
+    if(![...io.sockets.sockets.values()].some(socket=>socket.data.uid===member.id))return;
+    return auth.memberFor(member.id,false).then(a=>{if(!a)io.in(room).disconnectSockets(true)});
   });
   handle(Events.GuildMemberRemove,member=>{
     if(member.guild.id!==guild)return;
@@ -96,6 +100,7 @@ function createSync({db,client,guild,auth,io,rules,env=process.env}){
     if(!perms(rule,a)?.writable||typeof text!=='string'||!text.trim()||text.length>1900)return 400;
     if((lastPost.get(a.user.id)||0)>Date.now()-5000)return 429;
     lastPost.set(a.user.id,Date.now());
+    const hook=hooks.get(rule.kind);
     const confirmed=await client.fetchWebhook(hook.id,hook.token);
     if(confirmed.channelId!==rule.id||confirmed.guildId!==guild)return 403;
     // Discord displays the webhook APP badge. The gateway echo is the only broadcast.

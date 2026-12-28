@@ -8,6 +8,10 @@ const channels = (env=process.env) => {
     ['TREND','trend search',false,false,'1571285899717771365'],
     ['VIP_WRITEUPS','vip writeups',true,true,'1562152923725701141'],
     ['EXPERT_PICKS','expert picks',true,false,'1539055850075852911'],
+    ['VIP_CHAT','vip chat',true,false,'1572327953612669084'],
+    ['FOOTBALL','football writeups',true,false,'1539055413633228881'],
+    ['MLB','mlb writeups',true,false,'1487451739459293336'],
+    ['EXPERT_LIST','expert list',true,false,'1550273195079114792'],
     ['CHAT','community chat',false,false,'1276995106779693088']
   ].flatMap(([kind,name,vip,alerts,fallback])=>{
     const id=env[kind+'_CHANNEL_ID'] ?? fallback;
@@ -23,7 +27,7 @@ function rights(rule,channel,member,vip,hasWebhook){
     !member || member.pending || member.guild.id!==channel.guildId || (rule.vip&&!vip))return denied;
   const perms=channel.permissionsFor(member);
   if(!perms?.has([P.ViewChannel,P.ReadMessageHistory]))return denied;
-  return {locked:false,writable:Boolean(hasWebhook && rule.kind==='CHAT' && perms.has(P.SendMessages) &&
+  return {locked:false,writable:Boolean(hasWebhook && ['CHAT','VIP_CHAT'].includes(rule.kind) && perms.has(P.SendMessages) &&
     !member.isCommunicationDisabled() && !channel.rateLimitPerUser)};
 }
 function parseSubscription(body){

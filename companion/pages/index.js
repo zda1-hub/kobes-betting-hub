@@ -1,3 +1,6 @@
+import Release from '../Release'
+import {Winners,Recaps,useResults} from '../Winners'
+import TrendSearch from '../TrendSearch'
 import Shell,{api} from '../shell'
 import {useState,useEffect} from 'react'
 import {io} from 'socket.io-client'
@@ -15,10 +18,13 @@ function Tools({id}){
  {posted&&other&&<strong>Change {(+other- +posted).toFixed(2)}</strong>}</article></details>
 }
 function Hub({me}){
+ const [tab,choose]=useState('Home'),[welcome,greet]=useState(true)
+ const {data,error}=useResults()
+ useEffect(()=>greet(!localStorage['tour'+me.user.id]),[])
  const [room,go]=useState(()=>me.channels.find(c=>c.id===new URLSearchParams(location.search).get('channel'))||me.channels[0]),[items,set]=useState([]),[status,note]=useState(''),[text,edit]=useState(''),[busy,wait]=useState(false),[trend,preview]=useState(null)
  useEffect(()=>{
   set([]);note('');preview(null);edit('')
-  if(!room||room.locked)return
+  if(tab!=='Discord'||!room||room.locked)return
   let active=true
   if(room.name==='trend search'){
    api('/api/trend').then(d=>active&&preview(d)).catch(e=>active&&note(e.message))
@@ -33,13 +39,27 @@ function Hub({me}){
   socket.on('disconnect',()=>{set([]);note('Reconnecting…')})
   socket.on('connect_error',()=>note('Live feed unavailable. Check your connection.'))
   return()=>{active=false;socket.disconnect()}
- },[room])
+ },[room,tab])
  async function send(e){e.preventDefault();if(busy||!text.trim())return;wait(true);try{await api('/api/messages',{channel:room.id,text});edit('')}catch(e){note(e.message)}finally{wait(false)}}
  const trial=<a className="primary" href="https://kobesbettinghub.com/">Try VIP free for 2 days ↗</a>
- return <main className="hub"><aside><small className="eyebrow">{me.user.vip?'VIP':'FREE'} • {me.user.name}</small><div className="rooms">{me.channels.map(c=><button key={c.id} aria-pressed={room===c} onClick={()=>go(c)}>{c.locked?<Lock/>:<Hash/>}{c.name}</button>)}</div><Tools id={me.user.id}/></aside>
+ const open=c=>{go(c);choose('Discord')}
+ return <main className="vip">
+ <div className="destinations">{['Home','Daily release','Recaps','Trend search','Chat','Discord','Account'].map(x=><button key={x} aria-pressed={tab===x} onClick={()=>choose(x)}>{x}</button>)}</div>
+ {error&&<p role="alert">{error}</p>}
+ {tab==='Home'&&<>
+ {welcome&&<div className="tour"><strong>welcome to the hub, {me.user.name}</strong><p>start with daily release for the picks. check recaps for wins and misses, search a trend or jump into chat. billing is under account.</p><button onClick={()=>{localStorage['tour'+me.user.id]='1';greet(false)}}>Got it</button></div>}
+ <Winners data={data}/>
+ <div className="line"><h2>Inside VIP</h2><a href="https://kobesbettinghub.com/managemembership">Manage membership ↗</a></div>
+ <div className="quick">{me.channels.filter(c=>!c.locked).map(c=><button key={c.id} onClick={()=>c.name==='trend search'?choose('Trend search'):open(c)}><Hash/>{c.name}</button>)}</div></>}
+ {tab==='Account'&&<section><h2>VIP membership</h2><p>Connected as {me.user.name} through Discord.</p><a className="primary" href="https://kobesbettinghub.com/managemembership">Manage membership ↗</a><p><a href="https://kobesbettinghub.com/refer">Referrals ↗</a></p><Tools id={me.user.id}/><button onClick={()=>{greet(true);choose('Home')}}>Show welcome guide</button></section>}
+ {tab==='Recaps'&&<Recaps data={data}/>}
+ {tab==='Trend search'&&<><TrendSearch markets={data?.stats?.markets||[]}/><a href={'https://discord.com/channels/1215407647155683358/'+me.channels.find(c=>c.name==='trend search')?.id}>Open full Discord search ↗</a></>}
+ {['Daily release','Chat'].includes(tab)&&<><h1>{tab}</h1><p>{tab==='Chat'?'Choose a room to follow the conversation.':'Read the latest published picks and breakdowns directly from the original channels.'}</p>
+ <div className="quick">{me.channels.filter(c=>!c.locked&&(tab==='Chat'?c.name.includes('chat'):/writeups|expert picks|announcements/.test(c.name))).map(c=><button key={c.id} onClick={()=>open(c)}><Hash/>{c.name}</button>)}</div></>}
+ {tab==='Daily release'&&<Release channels={me.channels} open={open}/>}{tab==='Discord'&&<div className="hub"><aside><small className="eyebrow">VIP • {me.user.name}</small><div className="rooms">{me.channels.map(c=><button key={c.id} aria-pressed={room===c} onClick={()=>c.name==='trend search'?choose('Trend search'):open(c)}>{c.locked?<Lock/>:<Hash/>}{c.name}</button>)}</div></aside>
  <section key={room?.id}><h2>{room?.name||'No channels available'}</h2>{status&&<p role="status">{status}</p>}
  {room?.locked?<><p>This channel needs additional access.</p>{!me.user.vip&&trial}</>:room?.name==='trend search'?<><pre>{trend?.text}</pre>{me.user.vip?https(trend?.url)&&<a href={trend.url}>Search in Discord ↗</a>:trial}</>:<>
  {items.filter(m=>m.channel===room?.id).map(m=><article key={m.id}><div className="row">{https(m.avatar)&&<img src={m.avatar} className="avatar" alt=""/>}<strong>{m.author}</strong><small>{new Date(m.at).toLocaleString()}</small></div><pre>{m.text}</pre>{m.embeds?.map((e,j)=><blockquote key={j}><strong>{e.title}</strong><pre>{e.description}</pre>{e.fields?.map((f,k)=><p key={k}>{f.name} · {f.value}</p>)}{https(e.image)&&<img className="media" src={e.image} alt="Discord attachment"/>}</blockquote>)}{m.attachments?.filter(a=>https(a.url)).map(a=><a key={a.url} href={a.url} rel="noreferrer" target="_blank">{a.name} ↗ </a>)}</article>)}
- {room?.writable&&<form onSubmit={send}><input aria-label="Message" placeholder="Message the community" value={text} maxLength={1800} onChange={e=>edit(e.target.value)}/><button className="primary" aria-label="Send" disabled={busy}><Send/></button></form>}</>}</section></main>
+ {room?.name.includes('chat')&&!room.locked&&!room.writable&&<a href={'https://discord.com/channels/1215407647155683358/'+room.id}>Reply in Discord ↗</a>}{room?.writable&&<form onSubmit={send}><input aria-label="Message" placeholder="Message the community" value={text} maxLength={1800} onChange={e=>edit(e.target.value)}/><button className="primary" aria-label="Send" disabled={busy}><Send/></button></form>}</>}</section></div>}</main>
 }
 export default function Home(){return <Shell>{me=><Hub me={me}/>}</Shell>}

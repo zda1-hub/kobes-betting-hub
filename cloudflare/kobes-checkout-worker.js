@@ -4226,6 +4226,80 @@ async function handleWebhook(request, env, ctx) {
   }
 }
 
+// Private companion bridge. Only the checkout service can read or change Stripe bindings.
+// Normal reads use the same Stripe webhook ledger as Discord, with a hard period cutoff.
+// A new OAuth login also checks Stripe directly. Neither access path trusts client roles.
+function companionEligible(env, row) {
+  const prices = [env.STRIPE_MONTHLY_PRICE_ID, env.STRIPE_SIX_MONTH_PRICE_ID, env.STRIPE_ANNUAL_PRICE_ID,
+    ...String(env.VIP_LEGACY_PRICE_IDS || '').split(',').map(x => x.trim())].filter(Boolean);
+  if (!row || !prices.includes(row.price_id) || row.entitlement_blocked !== false ||
+      !ACTIVE_SUBSCRIPTION_STATUSES.has(row.status)) return false;
+  const now = Date.now();
+  return Date.parse(row.current_period_end) > now && (!row.cancel_at || Date.parse(row.cancel_at) > now)
+    && (row.status !== 'trialing' || Date.parse(row.trial_end) > now);
+}
+
+async function companionMembership(request, env) {
+  const secret = env.COMPANION_MEMBERSHIP_SECRET || '';
+  if (secret.length < 32 || !await secureEqual(request.headers.get('authorization'), 'Bearer ' + secret))
+    return json({ error: 'Unauthorized' }, 401);
+  const data = JSON.parse(await readTextWithLimit(request, 1024));
+  const { op, id, actor } = data;
+  if (!['check','verify','summary','repair'].includes(op)) return json({error:'Unsupported action'},400);
+  const admins = String(env.ADMIN_DISCORD_USER_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (['repair','summary'].includes(op) && !admins.includes(actor)) return json({error:'Admin required'},403);
+  const fields = 'stripe_subscription_id,stripe_customer_id,entitlement_blocked,status,price_id,current_period_end,cancel_at,trial_end';
+  if (op === 'summary') {
+    const [subscriptions,customers] = await Promise.all([
+      supabasePages(env, 'membership_subscriptions?select=' + fields + '&order=stripe_subscription_id.asc'),
+      supabasePages(env, 'membership_customers?discord_user_id=not.is.null&select=discord_user_id&order=stripe_customer_id.asc'),
+    ]);
+    if (subscriptions.truncated || customers.truncated) throw Error('Incomplete membership summary');
+    const counts = {active:0,trialing:0,expired:0,failedRenewals:0,blocked:0,
+      linked:new Set(customers.rows.map(c=>c.discord_user_id)).size,asOf:new Date().toISOString(),source:'Stripe webhook ledger'};
+    for (const row of subscriptions.rows) {
+      if (row.entitlement_blocked) counts.blocked++;
+      else if (companionEligible(env,row)) counts[row.status]++;
+      else if (['past_due','unpaid'].includes(row.status)) counts.failedRenewals++;
+      else if (['canceled','incomplete_expired'].includes(row.status) ||
+        (ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) && Date.parse(row.current_period_end) <= Date.now())) counts.expired++;
+    }
+    return json(counts);
+  }
+  if (typeof id !== 'string' || !/^\d{17,20}$/.test(id)) return json({error:'Invalid identity'},400);
+  const customer = await membershipCustomerForDiscord(env,id);
+  const sub = customer?.current_subscription_id;
+  if (!sub || !customer.stripe_customer_id) return json({active:false,outcome:'LINK_REQUIRED'});
+  const rows = await supabase(env,'membership_subscriptions?stripe_subscription_id=eq.' + encodeURIComponent(sub) + '&select=' + fields + '&limit=1');
+  const row = rows?.[0];
+  if (!row || row.stripe_customer_id !== customer.stripe_customer_id) return json({active:false,outcome:'CHECK_LINK'});
+  if (op === 'check') return json({active:companionEligible(env,row)});
+  const live = await stripeGet(env, '/subscriptions/' + encodeURIComponent(sub));
+  if (live.id !== sub || stripeId(live.customer) !== customer.stripe_customer_id ||
+      (live.metadata?.discord_user_id && live.metadata.discord_user_id !== id)) return json({active:false,outcome:'CHECK_LINK'});
+  const item = live.items?.data?.[0];
+  const eligible = companionEligible(env, {
+    status:live.status, entitlement_blocked:row.entitlement_blocked,price_id:stripeId(item?.price),
+    current_period_end:stripeTimestamp(live.current_period_end ?? item?.current_period_end),
+    cancel_at:stripeTimestamp(live.cancel_at), trial_end:stripeTimestamp(live.trial_end),
+  });
+  if (op === 'verify') return json({active:eligible && companionEligible(env,row)});
+  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID || !env.DISCORD_MEMBER_ROLE_ID) throw Error('Role sync disabled');
+  // Avoid removing a role if another subscription is active or a price is not recognized.
+  if (!eligible && ACTIVE_SUBSCRIPTION_STATUSES.has(live.status) && !row.entitlement_blocked)
+    return json({active:false,outcome:'REVIEW_REQUIRED'});
+  if (!eligible) {
+    const others = await supabase(env, 'membership_subscriptions?stripe_customer_id=eq.' +
+      encodeURIComponent(customer.stripe_customer_id) + '&status=in.(active,trialing)&select=stripe_subscription_id');
+    if (others.some(other=>other.stripe_subscription_id!==sub)) return json({active:false,outcome:'REVIEW_REQUIRED'});
+  }
+  await persistSubscription(env, live);
+  const outcome = await syncMemberRole(live, env);
+  await recordMembershipEvent(env,{eventType:'MEMBERSHIP_RECONCILED',actorType:'admin',actorId:actor,
+    customerId:customer.stripe_customer_id,subscriptionId:sub,discordUserId:id,details:{outcome,source:'companion'}});
+  return json({active:outcome==='ROLE_GRANTED',outcome});
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin');
@@ -4244,6 +4318,10 @@ export default {
     }
     if (url.pathname.startsWith('/ops/member-welcomes')) {
       return handleMemberWelcomeQueue(request, env);
+    }
+    if (request.method === 'POST' && url.pathname === '/ops/companion-membership') {
+      try { return await companionMembership(request,env); }
+      catch { return json({error:'Membership verification unavailable'},503); }
     }
     if (request.method === 'POST' && url.pathname === '/ops/reconcile-memberships') {
       if (!await authorizedOperationsRequest(request, env)) return json({ error: 'Unauthorized.' }, 401, origin);

@@ -40,3 +40,21 @@ CREATE TABLE IF NOT EXISTS owner_commands (
  action TEXT, state TEXT NOT NULL, created INTEGER NOT NULL, decided INTEGER, receipt TEXT
 );
 CREATE TABLE IF NOT EXISTS help_settings (name TEXT PRIMARY KEY,value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS highlights(
+ id TEXT PRIMARY KEY, published INTEGER NOT NULL, expires INTEGER NOT NULL,
+ details TEXT NOT NULL, png BLOB NOT NULL, enabled INTEGER DEFAULT 1,
+ override INTEGER DEFAULT 0, regenerate INTEGER DEFAULT 0,
+ CHECK(expires=published+129600000)
+);
+CREATE INDEX IF NOT EXISTS highlight_expiry ON highlights(enabled,expires);
+CREATE TABLE IF NOT EXISTS scoreboard(id INTEGER PRIMARY KEY, stats TEXT NOT NULL, available TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS deliveries(
+ card TEXT REFERENCES highlights(id), channel TEXT, message TEXT,
+ status TEXT DEFAULT 'queued', attempts INTEGER DEFAULT 0, retry INTEGER DEFAULT 0,
+ pinned INTEGER DEFAULT 0, last_sent INTEGER, error TEXT,
+ PRIMARY KEY(card,channel)
+);
+CREATE TABLE IF NOT EXISTS highlight_events(
+ at INTEGER, actor TEXT, card TEXT, event TEXT
+);
