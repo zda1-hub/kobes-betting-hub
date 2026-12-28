@@ -520,6 +520,7 @@ if (process.env.BASKETBALL_WRITEUPS_CHANNEL_ID) {
 const discordJoinAttributionEnabled = process.env.DISCORD_JOIN_ATTRIBUTION_ENABLED === 'true';
 const client = new Client({ intents: [
   GatewayIntentBits.Guilds,
+  GatewayIntentBits.GuildMessages,
   GatewayIntentBits.MessageContent,
   GatewayIntentBits.GuildMembers,
   GatewayIntentBits.DirectMessages
@@ -988,10 +989,10 @@ const editorial = require('./lib/editorial-review').createEditorial({
   root: path.dirname(pickLogPath()), queue: reviewQueueRoot, client, readRows: readPickLog,
   guild: recapWorkflow.guild_id, review: socialPostApprovalChannelId, vip: recapWorkflow.website_vip_role_id,
   free: freePickChannelId, packet: editorialPacket, paused: pickWorkflowPaused,
-  recap: process.env.EXPERT_RECAP_CHANNEL_ID || process.env.RECAP_CHANNEL_ID, channel: approvedTextChannel,
+  recap: process.env.EXPERT_RECAP_CHANNEL_ID || exclusiveRecapWorkflow.destination_channel_id, channel: approvedTextChannel,
   experts: [...new Set([expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids])],
   writeups: [...new Set([...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids])],
-  authorized: m => m.author.id === m.guild.ownerId || pickApproverUserIds.has(m.author.id)
+  authorized: m => m.author.id === m.guild.ownerId || recapWorkflow.reviewer_user_ids.includes(m.author.id) || pickApproverUserIds.has(m.author.id)
 });
 
 const freePickDelivery = createFreePickDelivery({
