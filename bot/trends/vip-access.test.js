@@ -19,6 +19,15 @@ test('wrong server or failed role lookup cannot reveal VIP result', async () => 
   assert.equal(await hasVipAtSend({ interaction, client, guildId: 'guild', roleIds: ['vip'] }), false);
   interaction.guildId = 'guild';
   assert.equal(await hasVipAtSend({ interaction, client, guildId: 'guild', roleIds: ['vip'] }), false);
-  assert.match(UPGRADE_COPY, /https:\/\/kobesbettinghub\.com\/join/);
+  assert.match(UPGRADE_COPY, /https:\/\/kobesbettinghub\.com\/$/);
   assert.doesNotMatch(UPGRADE_COPY, /L10|Odds API|[0-9]+\/[0-9]+/);
+});
+
+test('only nflverse history is independent of expired odds access and respects the sport switch',()=>{
+  const {historicalNflEnabled}=require('./vip-access');
+  const on = {sports:{nfl:true}};
+  assert.equal(historicalNflEnabled('trends-nfl',on),true);
+  assert.equal(historicalNflEnabled('trends-nfl',{sports:{nfl:false}}),false);
+  for (const cmd of ['trends-live','prop','trends-market','trends-nba',undefined])
+    assert.equal(historicalNflEnabled(cmd,on),false);
 });

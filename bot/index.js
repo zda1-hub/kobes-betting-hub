@@ -29,7 +29,8 @@ const { MIN_OBSERVED_GAMES } = require('./trends/bulk-report');
 const { updateTuesday: updateTeamRanks, ensureChannels: ensureRankChannels } = require('./trends/rank-publisher');
 const rankSnapshot = require('./trends/rank-snapshot');
 const { prepare: prepareDailyFeed, publish: publishDailyFeed } = require('./trends/daily-feed');
-const { hasVipAtSend, UPGRADE_COPY } = require('./trends/vip-access');
+const { hasVipAtSend, UPGRADE_COPY, historicalNflEnabled } = require('./trends/vip-access');
+const { dailyPreview, previewCopy } = require('./trends/blind-preview');
 const sportsControl = require('./trends/sports-control');
 const { nbaResult, nflResult, formatMemberResult } = require('./trends/member-result');
 const { researchNbaBoard, formatNbaBoard } = require('./trends/nba-board');
@@ -989,7 +990,7 @@ const editorial = require('./lib/editorial-review').createEditorial({
   root: path.dirname(pickLogPath()), queue: reviewQueueRoot, client, readRows: readPickLog,
   guild: recapWorkflow.guild_id, review: socialPostApprovalChannelId, vip: recapWorkflow.website_vip_role_id,
   free: freePickChannelId, packet: editorialPacket, paused: pickWorkflowPaused,
-  recap: process.env.EXPERT_RECAP_CHANNEL_ID || exclusiveRecapWorkflow.destination_channel_id, channel: approvedTextChannel,
+  funnel: true,
   experts: [...new Set([expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids])],
   writeups: [...new Set([...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids])],
   authorized: m => m.author.id === m.guild.ownerId || recapWorkflow.reviewer_user_ids.includes(m.author.id) || pickApproverUserIds.has(m.author.id)
@@ -3635,9 +3636,9 @@ async function holdGenericExclusiveApprovalCards() {
 
 function trendsDashboardPayload() {
   const nba = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('trends-ui:search').setLabel('Search a prop privately').setStyle(ButtonStyle.Primary));
+    new ButtonBuilder().setCustomId('trends-ui:search').setLabel('See today’s trend or search VIP').setStyle(ButtonStyle.Primary));
   return { components: [nba], allowedMentions: { parse: [] },
-    content: '**Trends-tool · private member research**\nChoose today’s sport, teams, players and stats on one panel. VIP results are sent privately by DM. Historical hit rates are not next-game probabilities.' };
+    content: '**trend search**\nfree gets one blind trend a day. vip gets full searches by dm. past hit rates don’t predict the next game.' };
 }
 
 let sportsKeysCache = { at: 0, keys: {} };
@@ -3670,18 +3671,34 @@ async function sportsKeyOptions() {
 }
 
 async function startPrivatePropFlow(interaction) {
+  await interaction.deferReply({ flags: 64 });
+  const vip = await hasVipAtSend({ interaction, client,
+    guildId: process.env.DISCORD_GUILD_ID, roleIds: vipRoleIds() });
+  if (!vip) {
+    let sample;
+    try {
+      sample = await dailyPreview({
+        root: reviewQueueRoot, readRows: readPickLog, guild: process.env.DISCORD_GUILD_ID,
+        experts: [expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids],
+        writeups: [...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids]
+      });
+    } catch (error) { console.warn('Free trend preview held:', error.code || error.name); }
+    return interaction.editReply({ content: previewCopy(sample), components: [], allowedMentions: { parse: [] } });
+  }
   const state = await sportsControl.read(reviewQueueRoot);
   const keyOptions = await sportsKeyOptions();
   const leagues = sportsControl.enabledSports(state, keyOptions)
     .filter(sport => ['nba', 'nfl', 'cfb', 'cbb'].includes(sport))
     .map(sport => sport.toUpperCase());
   if (!leagues.length) {
-    await interaction.reply({ flags: 64, content: 'No current prop search sport is enabled.' });
+    await interaction.editReply({ content: historicalNflEnabled('trends-nfl',state)
+      ? 'live lines are off. use /trends-nfl in <#1571285899717771365> to compare up to 3 lines against completed games.'
+      : 'no sports are available for search right now.' });
     return;
   }
   const session = bulkPanel.start({ ownerId: interaction.user.id,
     channelId: interaction.channelId, leagues });
-  await interaction.reply({ flags: 64, ...bulkPanel.render(session) });
+  await interaction.editReply(bulkPanel.render(session));
 }
 
 async function sendTrendDmReport(interaction, messages) {
@@ -3812,6 +3829,11 @@ client.once(Events.ClientReady, async (readyClient) => {
   if (process.env.KBH_EDITORIAL_ENABLED !== 'false') {
     const runEditorial = () => editorial.tick().catch(error => console.error('KBH editorial held:', error.message));
     void runEditorial();
+    void dailyPreview({root:reviewQueueRoot,readRows:readPickLog,guild:recapWorkflow.guild_id,
+      experts:[expertPicksChannelId,...exclusiveRecapWorkflow.source_channel_ids],
+      writeups:[...writeupChannelIds(),...writeupRecapWorkflow.source_channel_ids]})
+      .then(s=>console.log('KBH blind preview',s?previewCopy(s).split('\n').slice(0,2).join(' '):'no verified sample'))
+      .catch(e=>console.warn('KBH preview held',e.code||e.name));
     setInterval(runEditorial, 30 * 60 * 1000).unref();
   }
   startMemePublisher({query:auditQuery,client:readyClient});
@@ -4251,6 +4273,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     return;
   }
+  // Keep the older research shortcut private too.
+  if (interaction.commandName === 'preview-trends' && !trendsMember() &&
+      !(trendsGuild() && (isAdministrator(interaction) || isPickApprover(interaction)))) {
+    await interaction.reply({ flags:64, content:UPGRADE_COPY, allowedMentions:{parse:[]} });
+    return;
+  }
+  // Expired members cannot navigate a previously issued paid search panel.
+  if (trendsGuild() && /^(bulk|propflow):/.test(interaction.customId || '') &&
+      ![...vipRoleIds()].some(id => interaction.member?.roles?.cache?.has(id) || interaction.member?.roles?.includes?.(id))) {
+    await interaction.reply({ flags:64, content:UPGRADE_COPY, allowedMentions:{parse:[]} });
+    return;
+  }
   // Legacy command and pinned-button paths obey the same runtime switches as
   // the new dropdown. An off sport cannot make provider calls through an old UI.
   let requestedTrendSport = null;
@@ -4273,8 +4307,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       requestedTrendSport = interaction.customId.split(':')[1].toLowerCase();
     else if (/^trends-ui-(search|board|builder-)/.test(interaction.customId)) requestedTrendSport = 'nba';
   }
-  if (requestedTrendSport && !sportsControl.isEnabled(requestedTrendSport,
-    await sportsControl.read(reviewQueueRoot), await sportsKeyOptions())) {
+  const trendControls = requestedTrendSport ? await sportsControl.read(reviewQueueRoot) : null;
+  if (requestedTrendSport && !historicalNflEnabled(interaction.commandName, trendControls)
+    && !sportsControl.isEnabled(requestedTrendSport, trendControls, await sportsKeyOptions())) {
     await interaction.reply({ flags: 64, content: 'That sport is off or its data provider is not ready.' });
     return;
   }
@@ -5400,9 +5435,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const teamAbbr = result.context?.roster?.team || result.lastRecordedTeam;
       const teamName = require('./trends/nfl-auto').TEAM_NAMES[teamAbbr]?.split(' ').at(-1);
       if (!teamName) throw new Error('Verified team unavailable');
-      await sendTrendDm(interaction, formatMemberResult({ player: result.player,
-        teamAbbr, teamName, stat: result.stat.replaceAll('_', ' '), line: result.line,
-        analysis: result.analysis }));
+      // Keep the requested side and alternate thresholds in the historical card.
+      if (!(result.analysis.l20?.sample >= MIN_OBSERVED_GAMES))
+        return interaction.editReply('too few completed games for this trend.');
+      await sendTrendDm(interaction, formatNflTrend({...result, lastRecordedTeam:teamAbbr+' '+teamName}));
       try {
         await recordTrendSearch({ root: reviewQueueRoot, userId: interaction.user.id,
           query: { sport: 'NFL', player: result.player, stat: result.stat, side: result.side, line: result.line } });
