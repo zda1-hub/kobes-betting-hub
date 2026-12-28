@@ -34,7 +34,9 @@ const pages = new Map([
   ['/education/mean-versus-median', 'education/mean-versus-median.html'],
   ['/education/per-game-versus-per-minute', 'education/per-game-versus-per-minute.html'],
   ['/guides/nba-player-props', 'guides/nba-player-props.html'],
-  ['/guides/nfl-receiving-props', 'guides/nfl-receiving-props.html']
+  ['/guides/nfl-receiving-props', 'guides/nfl-receiving-props.html'],
+  ['/free-picks','free-picks.html'],
+  ['/transparency','transparency.html']
 ]);
 
 test('sitemap contains only final public URLs with matching canonicals', async () => {

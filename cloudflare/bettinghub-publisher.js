@@ -145,6 +145,7 @@ export default {
   },
 
   scheduled(controller, env, ctx) {
+    if(env.BOARD_PASS_ENABLED==='true'&&env.BOARD_PASS_SERVICE)ctx.waitUntil(dispatchPass(env));
     ctx.waitUntil(Promise.all([dispatchDuePosts(controller.scheduledTime, env), dispatchCalendarX(controller.scheduledTime, env), deliverPendingLeadEmails(env), deliverPendingFreePickEmails(env), dispatchSocialEmails(env, socialEmailHelpers())]));
     ctx.waitUntil(runWarRoomRequests(env, controller.scheduledTime).catch(error => console.error('War Room requests unavailable:', error.message)));
     ctx.waitUntil(runWarRoomJobs(env, controller.scheduledTime).catch(error => console.error('War Room jobs unavailable:', error.message)));
@@ -158,8 +159,38 @@ export default {
   },
 };
 
+// Disabled until the consent, suppression, pass issuance and delivery service is connected.
+async function dispatchPass(env){
+  const now=Date.now();
+  const {results}=await env.DB.prepare('SELECT * FROM board_pass WHERE due<=? AND stage<3 ORDER BY due LIMIT 15').bind(now).all();
+  for(const row of results){
+    const response=await env.BOARD_PASS_SERVICE.fetch('https://internal/deliver',{method:'POST',headers:{'content-type':'application/json','idempotency-key':row.id+'-'+row.stage},body:JSON.stringify({
+      contact:row.contact,channel:row.channel,consent:row.created,template:['short_board_and_day_access','verified_recap','monthly_invitation'][row.stage]
+    })});
+    if(!response.ok)continue;
+    await env.DB.prepare('UPDATE board_pass SET stage=stage+1,due=? WHERE id=? AND stage=?').bind(row.created+[2,5,6][row.stage]*86400000,row.id,row.stage).run();
+  }
+}
+
 async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
+  if(url.pathname==='/api/board-pass'){
+    const headers=leadCors(request);
+    if(!headers)return json({},403);
+    const enabled=env.BOARD_PASS_ENABLED==='true'&&!!env.BOARD_PASS_SERVICE&&!!env.DB&&!!env.BOARD_PASS_LIMIT;
+    if(request.method==='GET')return json({enabled},200,{...headers,'cache-control':'no-store'});
+    if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+    if(!enabled||request.method!=='POST')return json({},403,headers);
+    if(!(await env.BOARD_PASS_LIMIT.limit({key:request.headers.get('cf-connecting-ip')||'unknown'})).success)return json({},429,headers);
+    if(Number(request.headers.get('content-length')||0)>2048)return json({},413,headers);
+    const input=await request.json().catch(()=>null);
+    if(input?.consent!==true||input.age!==true||typeof input.contact!=='string'||input.contact.length>254)return json({},400,headers);
+    const {channel}=input,contact=input.contact.trim().toLowerCase();
+    if(!(channel==='sms'?/^\+1\d{10}$/.test(contact):channel==='email'&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact)))return json({},400,headers);
+    const now=Date.now();
+    await env.DB.prepare('INSERT OR IGNORE INTO board_pass(id,channel,contact,created,due,stage,consent_version) VALUES (?,?,?,?,?,0,?)').bind(crypto.randomUUID(),channel,contact,now,now,'pass-v1').run();
+    return json({accepted:true},202,headers);
+  }
   if (["/api/email/subscribe", "/api/free-pick/unlock", "/api/free-pick/track"].includes(url.pathname) && request.method === "OPTIONS") {
     const headers = leadCors(request);
     return new Response(null, { status: headers ? 204 : 403, headers: headers || undefined });
@@ -1339,7 +1370,15 @@ function normalizedPublicResults(input) {
     writeupRecord = { scope: 'writeup_channels', ...totals, pending: unresolved,
       trackingSince: value.trackingSince, through: value.through };
   }
-  return { generatedAt: new Date(input.generatedAt).toISOString(), operatingDate: input.operatingDate, overall, today, pending, settled, recent, ...(wins && { wins }), ...(expertRecords && { expertRecords }), writeupRecord, trackingSince: input.trackingSince || null };
+  const byDay = input.byDay;
+  if (byDay !== undefined) {
+    if (!Array.isArray(byDay) || byDay.length > 15000 || byDay.some(row =>
+      !Array.isArray(row) || row.length!==7 || !validDate(row[0]) ||
+      typeof row[1]!=='string' || row[1].length>120 || typeof row[2]!=='string' || row[2].length>40 ||
+      row.slice(3).some(v=>!Number.isSafeInteger(v)||v<0))) return null;
+    if (['wins','losses','pushes','voids'].some((k,i)=>byDay.reduce((sum,row)=>sum+row[i+3],0)!==overall[k]))return null;
+  }
+  return { ...(byDay ? {byDay} : {}), generatedAt: new Date(input.generatedAt).toISOString(), operatingDate: input.operatingDate, overall, today, pending, settled, recent, ...(wins && { wins }), ...(expertRecords && { expertRecords }), writeupRecord, trackingSince: input.trackingSince || null };
 }
 
 async function putPublicResults(request, env) {

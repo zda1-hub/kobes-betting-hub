@@ -74,6 +74,7 @@ const publicFiles = [
   'results.css',
   'results.js',
   'result-metadata.js',
+  'free-picks.html', 'transparency.html', 'board.css', 'board.js', 'capture.js',
   'free-pick.html',
   'free-pick.js',
   'free-pick.css',
