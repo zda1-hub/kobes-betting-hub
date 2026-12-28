@@ -40,6 +40,15 @@ function buildPublicResults(rows, today, now = new Date(), { expertChannelIds = 
   );
   const recent = ordered.slice(0, 50).map(publicResult);
   const wins = ordered.filter((row) => resultFor(row) === 'W').map(publicResult);
+  const splits = new Map();
+  for (const row of settled) {
+    const {source,sport,date,result} = publicResult(row);
+    const id = JSON.stringify([date,source || 'Unassigned', sport || 'Unclassified']);
+    const group = splits.get(id) || [...JSON.parse(id),0,0,0,0];
+    const k = ['W','L','P','V'].indexOf(result);
+    if (k >= 0) group[3+k]++;
+    splits.set(id, group);
+  }
   const expertDate = previousMstDate(now);
   const expertRows = published.filter(row => expertChannelIds.includes(String(row.post_reference).match(/^https:\/\/discord\.com\/channels\/\d+\/(\d+)\/\d+$/)?.[1]));
   const expertCounts = previousDayRecords(expertRows, expertDate);
@@ -49,6 +58,7 @@ function buildPublicResults(rows, today, now = new Date(), { expertChannelIds = 
   })).sort((a, b) => a.source.localeCompare(b.source, 'en', { sensitivity: 'base' })) };
   return {
     writeupRecord: buildWriteupRecord(published, today, writeupChannelIds.filter(id => !expertChannelIds.includes(id))),
+    byDay: [...splits.values()],
     expertRecords,
     generatedAt: now.toISOString(),
     operatingDate: today,

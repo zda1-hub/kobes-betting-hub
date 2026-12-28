@@ -956,3 +956,11 @@ test('only live updates quote the original free pick, no changes to writeups, pi
   assert.deepEqual(payload('free-x-0123456789'),{text});
   assert.deepEqual(payload('result-x-123-01234567890123456789'),{text,reply:{in_reply_to_tweet_id:'123'}});
 });
+test('public transparency splits survive a round trip and reconcile with all outcomes',()=>{
+ const totals={wins:1,losses:1,pushes:1,voids:0}
+ const input={generatedAt:'2026-12-26T21:00:00Z',operatingDate:'2026-12-26',overall:totals,today:totals,pending:1,settled:3,recent:[],byDay:[['2026-12-26','test','NBA',1,1,1,0]]}
+ const snapshot=workerTest.normalizedPublicResults(input)
+ assert.deepEqual(workerTest.normalizedPublicResults(snapshot).byDay,input.byDay)
+ assert.equal(workerTest.normalizedPublicResults({...input,byDay:[]}),null)
+ assert.equal(workerTest.normalizedPublicResults({...input,byDay:[[...input.byDay[0],'private play']]}),null)
+})

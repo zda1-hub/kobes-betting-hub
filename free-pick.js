@@ -95,6 +95,7 @@
     }
   }
   async function initialize() {
+    if(page==='home'){await loadLegacy();return;}
     if (nodes.date) nodes.date.textContent = formatDate(today()) + ' · MST';
     nodes.status.textContent = 'CHECKING…';
     try {

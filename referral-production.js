@@ -39,6 +39,14 @@ if (/^KBH-[A-Z0-9]{10}$/.test(code) && dashboard && referralInput) {
   const referralUrl = new URL('https://kobesbettinghub.com/join.html');
   referralUrl.searchParams.set('ref', code);
   dashboard.hidden = false;
+  const summary=document.createElement('p');
+  summary.setAttribute('role','status');
+  dashboard.append(summary);
+  summary.textContent=auth?'Checking referral activity…':'Reconnect Discord to see referral activity.';
+  if(auth)fetch(workerOrigin+'/referrals/summary',{headers:{Authorization:'Bearer '+auth},cache:'no-store'})
+    .then(r=>{if(!r.ok)throw Error();return r.json()})
+    .then(d=>{summary.textContent=[d.visits+' tracked visits',d.active+' active subscriptions',d.holding+' on 7 day hold',d.sent+' payouts sent','Stripe setup • '+d.stripe].join(' · ')})
+    .catch(()=>{summary.textContent='Referral activity unavailable. Reconnect Discord to refresh.'});
   const hero = document.querySelector('[data-referral-hero]');
   if (hero) hero.hidden = true;
   document.querySelector('[data-referral-ready-heading]')?.focus({ preventScroll: true });

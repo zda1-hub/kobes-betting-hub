@@ -4301,6 +4301,27 @@ export default {
     if (request.method === 'POST' && url.pathname === '/onboarding/retry') return retryOnboarding(request, env, origin);
     if (request.method === 'GET' && url.pathname === '/discord/connect') return startDiscordConnection(request, env);
     if (request.method === 'GET' && url.pathname === '/discord/login') return startPortalLogin(request, env);
+    if(request.method==='GET' && url.pathname==='/referrals/summary'){
+      const token=(request.headers.get('Authorization')||'').match(/^Bearer (\S+)$/)?.[1];
+      const member=await readReferralAuthSession(env,token).catch(()=>null);
+      if(!member)return json({error:'Reconnect Discord'},401,origin);
+      const profile=await referralProfileForDiscord(env,member.discord_user_id);
+      if(!profile)return json({error:'Referral profile unavailable'},404,origin);
+      const [visits,rewards]=await Promise.all([
+        supabasePages(env,'analytics_sessions?first_touch->>referral_identifier=eq.'+encodeURIComponent(profile.referral_code)+'&select=id&order=id.desc'),
+        supabasePages(env,'referral_rewards?referrer_discord_user_id=eq.'+encodeURIComponent(member.discord_user_id)+'&select=status,referred_subscription_id,eligible_at&order=id.desc')
+      ]);
+      const ids=[...new Set(rewards.rows.map(r=>r.referred_subscription_id).filter(id=>/^sub_[a-zA-Z0-9]+$/.test(id)))];
+      let active=0;
+      for(let i=0;i<ids.length;i+=50){
+        const list=await supabase(env,'membership_subscriptions?stripe_subscription_id=in.('+ids.slice(i,i+50).join(',')+')&status=eq.active&entitlement_blocked=is.false&select=stripe_subscription_id');
+        active+=list.length;
+      }
+      const count=status=>rewards.rows.filter(r=>r.status===status).length;
+      const response=json({visits:visits.rows.length,active,holding:count('HOLDING'),sent:count('PAYOUT_SENT'),stripe:profile.payout_status||'Not set up'},200,origin);
+      response.headers.set('Cache-Control','private, no-store');
+      return response;
+    }
     if (request.method === 'GET' && url.pathname === '/referrals/login') return startReferralLogin(request, env);
     if (request.method === 'GET' && url.pathname === '/creators/login') return startCreatorLogin(request, env);
     if (request.method === 'GET' && url.pathname === '/partners/login') return startPartnerLogin(request, env);
