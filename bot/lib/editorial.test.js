@@ -38,3 +38,16 @@ test('private drafts survive restart and unauthorized replies cannot approve',as
  await createEditorial(setup).reply({author:{id:'no'},channelId:'123',channel:c,reference:{messageId:'1'},content:'APPROVED'});
  assert.equal(JSON.parse(await fs.readFile(path.join(root,'daily-editorial','expertStory-'+end+'.json'))).status,'PENDING_APPROVAL');
 });
+test('private reply selects a contextual option and never contacts a commenter',()=>{
+ const suggest=require('./editorial-comments');
+ assert.deepEqual(suggest('REPLY IG missed foul'),['Somebody explain how this isn’t a foul.']);
+ assert.deepEqual(suggest('REPLY X unrelated'),[]);
+});
+test('Free Play HTML requires all six facts and escapes copy',async()=>{
+ const {freeHtml}=require('./editorial-art');
+ const fields={PLAYER_NAME:'A & B',TEAM_NAME:'Example',PROP_LINE:'over 3.5',PROP_STAT:'points',ODDS:'(-115)',PLAYER_CUTOUT_PNG_URL:'https://example.org/player.png'};
+ await assert.rejects(freeHtml(fields));
+ for(let i=1;i<=6;i++)fields['BULLET_'+i]='fact '+i;
+ const html=await freeHtml(fields);
+ assert.match(html,/A &amp; B/);assert.match(html,/\(-115\)/);assert.doesNotMatch(html,/{{/);
+});

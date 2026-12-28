@@ -7,7 +7,7 @@ const {sourcePacketPath,gradeWagerRows}=require('./wager-ledger');
 const {sourceEvidence}=require('./source-review');
 const {isPublishedRow}=require('./recap');
 const {eligibleFreeRows,packetMatchesRow}=require('./free-pick-delivery');
-const {freeHtml,story}=require('./editorial-art');
+const {freeHtml,story,poster}=require('./editorial-art');
 const {safeXPostLength}=require('./free-pick-x');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,22);
 const quiet={parse:[],repliedUser:false};
@@ -88,21 +88,36 @@ function createEditorial(cfg){
       const items=drafts(r,end);
       for(const [kind,d] of Object.entries(items))await queue(kind+'-'+end,d);
       const claims=[];
+      const currentRefs=new Set(rows.filter(r=>r.date===date).map(r=>r.post_reference));
+      for(const channelId of new Set([...cfg.experts,...cfg.writeups])){
+        if(![...currentRefs].some(ref=>ref.includes('/'+channelId+'/')))continue;
+        try{
+          const channel=await cfg.client.channels.fetch(channelId);
+          if(channel.guildId!==cfg.guild)continue;
+          const messages=await channel.messages.fetch({limit:100});
+          for(const msg of messages.values()){
+            if(!currentRefs.has(msg.url))continue;
+            claims.push(...[msg.content,...msg.embeds.flatMap(e=>[e.description,...e.fields.map(f=>f.value)])].filter(Boolean).flatMap(v=>v.split('\n')));
+          }
+        }catch{console.warn('KBH board evidence inaccessible',channelId)}
+      }
       for(const row of raw.filter(x=>rows.some(y=>y.date===date&&(y.parent_pick_id||y.pick_id)===x.pick_id))){
         const p=sourcePacketPath(cfg.queue,row.pick_id);
         const packet=p&&await read(p);
         if(packet?.pick_id===row.pick_id)claims.push(...sourceEvidence(packet));
       }
-      await queue('board-'+date,board(rows,r,date,claims));
+      const release=board(rows,r,date,claims);
+      if(release)await queue('board-'+date,release);
+      else console.log('KBH board held: insufficient verified anonymous trends',date,claims.length);
       console.log('KBH editorial ledger',end,JSON.stringify({yesterday:r.yesterday.length,decisions:r.story.whole_channel.total_graded,pending:r.open,types:Object.keys(items)}));
-      if(!r.yesterday.some(x=>['W','L'].includes(x.outcome))||!r.story.whole_channel.total_graded||!cfg.recap||cfg.recap===cfg.review)return;
+      if(!items.expertStory||!r.yesterday.some(x=>['W','L'].includes(x.outcome))||!r.story.whole_channel.total_graded||!cfg.recap||cfg.recap===cfg.review)return;
       const dest=await cfg.channel(cfg.recap);
-      if(dest.guildId!==cfg.guild||!/recap/i.test(dest.name)||/approval|review/i.test(dest.name))return;
+      if(dest.guildId!==cfg.guild||!/(?:recap|exclusive.wins)/i.test(dest.name)||/approval|review/i.test(dest.name))return;
       const marker='tracker-'+end;
       const last=await read(file(marker));
       if(last?.digest===hash(r.discord))return;
       const payload={allowedMentions:quiet,embeds:[{description:r.discord,color:0xff5500,footer:{text:marker}}]};
-      const msg=last?await dest.messages.fetch(last.message):null;
+      const msg=last?await dest.messages.fetch(last.message):(await dest.messages.fetch({limit:50})).find(x=>x.author.id===cfg.client.user.id&&x.embeds.some(e=>e.footer?.text===marker));
       if(msg&&msg.author.id!==cfg.client.user.id)throw Error('Unexpected tracker author');
       const sent=msg?await msg.edit(payload):await dest.send({...payload,nonce:marker,enforceNonce:true});
       await save(file(marker),{message:sent.id,digest:hash(r.discord)});
@@ -110,7 +125,12 @@ function createEditorial(cfg){
     }finally{running=false}
   }
   async function reply(m){
-    if(m.author.bot||m.channelId!==cfg.review||!m.reference?.messageId||!privateRoom(m.channel,cfg)||!cfg.authorized(m))return;
+    if(m.author.bot||m.channelId!==cfg.review||!privateRoom(m.channel,cfg)||!cfg.authorized(m))return;
+    if(/^REPLY (X|IG) /i.test(m.content)){
+      const options=require('./editorial-comments')(m.content);
+      return m.reply({content:options.join('\n')||'No matching comment for this context.',allowedMentions:quiet});
+    }
+    if(!m.reference?.messageId)return;
     const old=await read(file(m.reference.messageId));
     if(!old)return;
     if(running)return m.reply({content:'Update in progress. Please retry shortly.',allowedMentions:quiet});
@@ -119,7 +139,14 @@ function createEditorial(cfg){
     try{
       const state=await read(file(old.id));
       if(state?.message!==m.reference.messageId||state.status!=='PENDING_APPROVAL')return;
-      const text=m.content.trim();
+      let text=m.content.trim();
+      if(text==='EDIT'&&m.attachments?.size===1){
+        const a=m.attachments.first();
+        if(!a.name.endsWith('.json')||a.size>64000||new URL(a.url).hostname!=='cdn.discordapp.com')throw Error('Attach a JSON file under 64 KB');
+        const res=await fetch(a.url,{redirect:'error',signal:AbortSignal.timeout(8000)});
+        if(!res.ok)throw Error('Could not load the edit');
+        text='EDIT '+await res.text();
+      }
       const match=text.match(/^OVERRIDE:\s*(.+?)\s+(?:is |to )?(\d+)[–-](\d+)(?:\s*\((\d+(?:\.\d+)?)%\))?$/i);
       if(match){
         const overrides=await read(file('overrides'),{});
@@ -133,12 +160,20 @@ function createEditorial(cfg){
       }else if(/^EDIT\s+/i.test(text)||old.d.options&&/^[1-5]$/.test(text)){
         const d=old.d.options&&/^[1-5]$/.test(text)?old.d.options[+text-1]:JSON.parse(text.replace(/^EDIT\s+/i,''));
         if(!d||typeof d!=='object'||Array.isArray(d))throw Error('Invalid draft');
+        if(/^EDIT/i.test(text)&&Object.keys(old.d).some(k=>!(k in d)))throw Error('Keep all keys in the draft');
         await send(m.channel,old.id,{...d,status:'PENDING_APPROVAL'},old.revision+1);
       }else if(/^(APPROVED|DENY)$/.test(text)){
         if(text==='APPROVED')validate(old.d);
         const status=text==='APPROVED'?'APPROVED_TO_POST':'DENIED';
         const files=[];
         if(text==='APPROVED'){
+          if(old.d.featured_player||old.d.graphic_data||old.d.graphic){
+            if(old.d.graphic_data){
+              const player=key(old.d.graphic_data.player_cutout.player_name);
+              if(player.length<5||(await cfg.readRows()).some(r=>isPublishedRow(r)&&day(r.published_at)===day(new Date().toISOString())&&key(r.selection).includes(player)))throw Error('Choose a player outside today’s board');
+            }
+            files.push({attachment:await poster(old.d),name:'approved.png'});
+          }
           if(old.id.startsWith('expertStory-'))files.push({attachment:await story(old.d),name:'tracker.png'});
           if(old.id.startsWith('free-'))files.push({attachment:Buffer.from(await freeHtml(old.d.fields)),name:'free-play.html'});
         }
