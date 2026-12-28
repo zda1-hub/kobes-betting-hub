@@ -13,6 +13,11 @@ async function hasVipAtSend({ interaction, client, guildId, roleIds }) {
   }
 }
 
-const UPGRADE_COPY = 'Your search has been completed! Your results are ready, but you must have VIP membership to view player prop trends and statistical breakdowns. Upgrade to VIP to unlock full access.\nhttps://kobesbettinghub.com/join';
+const UPGRADE_COPY = 'want vip writeups and unlimited trend searches? try vip free for 2 days https://kobesbettinghub.com/';
 
-module.exports = { hasVipAtSend, UPGRADE_COPY };
+// Only the historical command uses nflverse exclusively. Never exempt a
+// current quote or any bulk search from the provider availability checks.
+function historicalNflEnabled(command, state) {
+  return command === 'trends-nfl' && state?.sports?.nfl === true;
+}
+module.exports = { hasVipAtSend, UPGRADE_COPY, historicalNflEnabled };

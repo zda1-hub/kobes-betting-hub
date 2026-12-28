@@ -8,6 +8,7 @@ const {sourceEvidence}=require('./source-review');
 const {isPublishedRow}=require('./recap');
 const {eligibleFreeRows,packetMatchesRow}=require('./free-pick-delivery');
 const {freeHtml,story,poster}=require('./editorial-art');
+const {candidate,verifyCutout,eligible}=require('./editorial-media');
 const {safeXPostLength}=require('./free-pick-x');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,22);
 const quiet={parse:[],repliedUser:false};
@@ -37,9 +38,13 @@ function createEditorial(cfg){
   let running=false;
   async function send(c,id,d,revision=1,manual=false){
     const token=hash([id,revision,d]);
+    const review=d.media_attachment?.source_url?await read(file('photo-'+id)):null;
+    const photoNote=review?.match?.media.source_url===d.media_attachment?.source_url&&review?.match?
+      '\nCheck player, action, watermark and required attribution before use. Archive photo • '+review.match.license+' <'+review.match.credit+'>':'';
+    const pngNote=d.fields||d.featured_player||d.graphic||d.graphic_data?'\nReply CUTOUT with a transparent player PNG to add it for review.':'';
     const msg=await c.send({allowedMentions:quiet,nonce:token,enforceNonce:true,
       content:'**KBH • '+id+'**  |  private draft v'+revision+'\n'+(d.prompt||'Reply APPROVED or DENY. To revise, reply EDIT followed by the updated JSON.')+
-        '\nApproval saves the decision here. No automatic social posting.',
+        photoNote+pngNote+(d.review_copy?'\n\n'+d.review_copy.slice(0,1200)+'\n':'')+'\nApproval saves the decision here. No automatic social posting.',
       files:[{attachment:Buffer.from(JSON.stringify(d,null,2)),name:id+'.json'}]});
     await save(file(msg.id),{id,revision,d});
     await save(file(id),{message:msg.id,revision,manual,digest:hash(d),status:'PENDING_APPROVAL'});
@@ -60,6 +65,18 @@ function createEditorial(cfg){
         if(old&&((old.manual??(old.revision>1))||old.status!=='PENDING_APPROVAL'||old.digest===hash(d)))return;
         await send(c,id,d,(old?.revision||0)+1);
       };
+      if(cfg.funnel){
+        const {funnelDrafts}=require('./member-funnel');
+        for(const [id,d] of Object.entries(funnelDrafts(date)))await queue(id,d);
+        const pollId='sweatPoll-'+date;
+        if(!await read(file(pollId))){
+          try{
+            const poll=await require('./sweat-poll').pollDraft(now.getTime());
+            if(poll)await queue(pollId,poll);
+            else console.log('KBH sweat no eligible upcoming game',date);
+          }catch(e){console.warn('KBH sweat poll held',e.message)}
+        }
+      }
       for(const row of eligibleFreeRows(raw,date,cfg.free)){
         const packet=await cfg.packet(row);
         if(packetMatchesRow(packet,row)){
@@ -86,7 +103,31 @@ function createEditorial(cfg){
       const rows=normalize(expanded,cfg);
       const r=report(rows,end,await read(file('overrides'),{}));
       const items=drafts(r,end);
-      for(const [kind,d] of Object.entries(items))await queue(kind+'-'+end,d);
+      for(const [kind,d] of Object.entries(items)){
+        const id=kind+'-'+end;
+        if(d.media_attachment){
+          const state=await read(file(id));
+          if(state&&(state.status!=='PENDING_APPROVAL'||state.manual))continue;
+          const subset=r.yesterday.filter(x=>(x.source==='Kobe Writeups')===(kind==='writeupX'));
+          const picks=eligible(subset,end);
+          const cache=file('photo-'+id);
+          let prior=await read(cache);
+          if(picks.length&&(!prior||prior.digest!==hash(picks)||(!prior.match&&Date.now()-prior.at>4*3600000))){
+            try{
+              const match=await candidate(subset,end);
+              prior={digest:hash(picks),match,at:Date.now()};
+              await save(cache,prior);
+              console.log('KBH editorial photo',id,match?'candidate ready for review':'needs owner media');
+            }catch{
+              console.warn('KBH editorial photo lookup unavailable',id);
+              prior={digest:hash(picks),at:Date.now()};
+              await save(cache,prior);
+            }
+          }
+          if(prior?.match&&prior.digest===hash(picks))d.media_attachment=prior.match.media;
+        }
+        await queue(id,d);
+      }
       const claims=[];
       const currentRefs=new Set(rows.filter(r=>r.date===date).map(r=>r.post_reference));
       for(const channelId of new Set([...cfg.experts,...cfg.writeups])){
@@ -110,29 +151,8 @@ function createEditorial(cfg){
       if(release)await queue('board-'+date,release);
       else console.log('KBH board held: insufficient verified anonymous trends',date,claims.length);
       console.log('KBH editorial ledger',end,JSON.stringify({yesterday:r.yesterday.length,decisions:r.story.whole_channel.total_graded,pending:r.open,types:Object.keys(items)}));
-      if(!items.expertStory||!r.yesterday.some(x=>['W','L'].includes(x.outcome))||!r.story.whole_channel.total_graded||!cfg.recap||cfg.recap===cfg.review)return;
-      let dest;
-      try{dest=await cfg.channel(cfg.recap)}catch(err){
-        if(err.code!==10003)throw err;
-        const guild=cfg.client.guilds.cache.get(cfg.guild);
-        const candidates=[...(guild?.channels.cache.values()||[])].filter(ch=>ch.isTextBased()&&/recap|exclusive.wins|expert.wins/i.test(ch.name)&&!/approval|review/i.test(ch.name));
-        console.warn('KBH tracker missing destination',cfg.recap,JSON.stringify(candidates.map(ch=>[ch.id,ch.name])));
+      if(items.expertStory&&r.yesterday.some(x=>['W','L'].includes(x.outcome))&&r.story.whole_channel.total_graded)
         await queue('trackerReview-'+end,{status:'PENDING_APPROVAL',text:r.discord});
-        return;
-      }
-      if(dest.guildId!==cfg.guild||!/(?:recap|exclusive.wins)/i.test(dest.name)||/approval|review/i.test(dest.name)){
-        console.warn('KBH tracker destination needs review',cfg.recap);
-        return;
-      }
-      const marker='tracker-'+end;
-      const last=await read(file(marker));
-      if(last?.digest===hash(r.discord))return;
-      const payload={allowedMentions:quiet,embeds:[{description:r.discord,color:0xff5500,footer:{text:marker}}]};
-      const msg=last?await dest.messages.fetch(last.message):(await dest.messages.fetch({limit:50})).find(x=>x.author.id===cfg.client.user.id&&x.embeds.some(e=>e.footer?.text===marker));
-      if(msg&&msg.author.id!==cfg.client.user.id)throw Error('Unexpected tracker author');
-      const sent=msg?await msg.edit(payload):await dest.send({...payload,nonce:marker,enforceNonce:true});
-      await save(file(marker),{message:sent.id,digest:hash(r.discord)});
-      console.log('KBH tracker receipt',sent.url);
     }finally{running=false}
   }
   async function reply(m){
@@ -151,6 +171,14 @@ function createEditorial(cfg){
       const state=await read(file(old.id));
       if(state?.message!==m.reference.messageId||state.status!=='PENDING_APPROVAL')return;
       let text=m.content.trim();
+      if(text==='CUTOUT'){
+        if(m.attachments?.size!==1)throw Error('Attach one transparent PNG');
+        const d=structuredClone(old.d);
+        const target=d.fields||d.featured_player||d.graphic||d.graphic_data?.player_cutout;
+        if(!target)throw Error('Choose a graphic draft first');
+        target[d.fields?'PLAYER_CUTOUT_PNG_URL':'cutout_png_url']=await verifyCutout(m.attachments.first());
+        return await send(m.channel,old.id,d,old.revision+1,true);
+      }
       if(text==='EDIT'&&m.attachments?.size===1){
         const a=m.attachments.first();
         if(!a.name.endsWith('.json')||a.size>64000||new URL(a.url).hostname!=='cdn.discordapp.com')throw Error('Attach a JSON file under 64 KB');
@@ -174,7 +202,10 @@ function createEditorial(cfg){
         if(/^EDIT/i.test(text)&&Object.keys(old.d).some(k=>!(k in d)))throw Error('Keep all keys in the draft');
         await send(m.channel,old.id,{...d,status:'PENDING_APPROVAL'},old.revision+1,true);
       }else if(/^(APPROVED|DENY)$/.test(text)){
-        if(text==='APPROVED')validate(old.d);
+        if(text==='APPROVED'){
+          validate(old.d);
+          if(old.id.startsWith('sweatPoll-')&&!(Date.parse(old.d.start)>Date.now()))throw Error('Game has started or time is missing');
+        }
         const status=text==='APPROVED'?'APPROVED_TO_POST':'DENIED';
         const files=[];
         if(text==='APPROVED'){
