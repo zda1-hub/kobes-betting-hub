@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: kbh-companion
+    runtime: node
+    plan: 0.5c-512mb
+    rootDir: companion
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    autoDeployTrigger: "off"
+    disk:
+      name: kbh-state
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: KBH_DB
+        value: /var/data/companion.sqlite
+      - key: HOSTNAME_BIND
+        value: 0.0.0.0
+      - key: KBH_ORIGIN
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_ADMIN_IDS
+        sync: false
+      - key: DISCORD_GUILD_ID
+        value: "1215407647155683358"
+      - key: ANNOUNCEMENTS_CHANNEL_ID
+        value: "1543282349960204449"
+      - key: LEDGER_CHANNEL_ID
+        value: "1587240434533400619"
+      - key: KBH_OWNER_ID
+        value: "1209660006383755265"
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: https://kobesbettinghub.com/
+      - key: COMPANION_MEMBERSHIP_SECRET
+        sync: false
+      - key: VIP_FEED_TOKEN
+        sync: false
+      - key: WINNER_PRIVATE_DELIVERY
+        value: "false"
+      - key: BOARD_TOKEN
+        sync: false
+      - key: BOARD_BOT_ID
+        sync: false
+      - key: BOARD_CHANNEL_IDS
+        value: "1570287328918896680,1539135477355905094,1550684925718700172"
+      - key: CHAT_WEBHOOK_URL
+        sync: false
+      - key: VIP_CHAT_WEBHOOK_URL
+        sync: false

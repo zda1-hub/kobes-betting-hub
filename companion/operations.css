@@ -1,0 +1,22 @@
+.ops{width:100%;max-width:760px;margin:18px auto;overflow-wrap:anywhere}
+.ops h2{font-size:clamp(22px,4vw,30px);margin:0;letter-spacing:-.04em}
+.ops .line{gap:10px;flex-wrap:wrap}
+.opsDay,.opsTask,.opsTask label{display:flex;align-items:center;gap:12px}
+.opsDay{margin:18px 0;justify-content:space-between;text-align:center}
+.opsDay button,.opsTask>button{flex:none;width:44px;padding:0}
+.ops progress{display:block;width:100%;height:10px;margin:8px 0 16px;accent-color:#ff5500;border:0;border-radius:10px;overflow:hidden;background:#383838}
+.ops progress::-webkit-progress-bar{background:#383838}
+.ops progress::-webkit-progress-value{background:#ff5500}
+.opsStats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.opsStats>div,.opsEditor{border-radius:14px;background:#202020;padding:14px}
+.opsStats strong,.ops .line b{color:#ff864d}
+.opsStats strong{display:block;font-size:22px}
+.ops small{color:#bdbdbd;display:block;font-size:14px;font-weight:400;line-height:1.4}
+.ops [role=status]{color:#ffae86}
+.opsTask{border-bottom:1px solid #343434;padding:10px 0}
+.opsTask label{flex:1;font-weight:600;min-height:44px;cursor:pointer}
+.opsTask input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:#ff5500;cursor:pointer}
+.opsEditor,.ops .opsEditor label{display:block;width:100%}
+.opsEditor select{border:1px solid #555;border-radius:10px;font:inherit;padding:10px;margin:8px 0;width:100%;background:#121212}
+.opsEditor .row{margin-top:14px;flex-wrap:wrap}
+.ops :is(input,select):focus-visible{outline:3px solid #ff8c4e;outline-offset:2px}

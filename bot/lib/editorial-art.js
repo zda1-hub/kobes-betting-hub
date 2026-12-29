@@ -56,14 +56,7 @@ async function poster(d){
  if(meta.format!=='png'||!meta.hasAlpha||data.length>8000000)throw Error('Use a transparent PNG');
  const h=wr?1440:1350;
  const png=await image.resize(430,h-555,{fit:'contain',background:'#00000000'}).png().toBuffer();
- const svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'"><defs><pattern id="p" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#242424" fill="none"/></pattern></defs><rect width="1080" height="'+h+'" fill="#121212"/><rect width="1080" height="'+h+'" fill="url(#p)"/>'];
- const orange='#ff5500';
- const box=(x,y,w,height,fill,stroke=fill)=>svg.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+height+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="3" rx="14"/>');
- const label=(x,y,str,size=32,color='#fff',w=960)=>{
-   const n=Math.min(size,Math.floor(w/(Math.max(1,[...str].length)*.64)));
-   if(n<17)throw Error('Shorten card copy to fit');
-   svg.push('<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="'+n+'" font-weight="bold" fill="'+color+'">'+esc(str)+'</text>');
- };
+ const {svg,orange,box,label}=posterCanvas(h);
  box(54,52,295,65,orange);label(202,95,wr?'DAILY RECAP':board?'TODAY’S RELEASE':spot.pill,33,'white',270);
  label(694,103,'KOBE’S BETTING HUB',55,'white',650);
  svg[svg.length-1]=svg.at(-1).replace('BETTING','<tspan fill="#ff5500">BETTING</tspan>');
@@ -91,3 +84,16 @@ async function poster(d){
  return sharp(Buffer.from(svg.join('')+'</svg>')).composite([{input:png,left:55,top:325}]).png().toBuffer();
 }
 module.exports.poster=poster;
+
+function posterCanvas(h){
+ const svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'"><defs><pattern id="p" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#242424" fill="none"/></pattern></defs><rect width="1080" height="'+h+'" fill="#121212"/><rect width="1080" height="'+h+'" fill="url(#p)"/>'];
+ const orange='#ff5500';
+ const box=(x,y,w,height,fill,stroke=fill)=>svg.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+height+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="3" rx="14"/>');
+ const label=(x,y,str,size=32,color='#fff',w=960)=>{
+   const n=Math.min(size,Math.floor(w/(Math.max(1,[...str].length)*.64)));
+   if(n<17)throw Error('Shorten card copy to fit');
+   svg.push('<text x="'+x+'" y="'+y+'" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="'+n+'" font-weight="bold" fill="'+color+'">'+esc(str)+'</text>');
+ };
+ return {svg,orange,box,label};
+}
+module.exports.posterCanvas=posterCanvas;

@@ -1157,6 +1157,30 @@ function startFreePickResultsSync() {
   timer.unref();
 }
 
+function startVipResultsSync() {
+  if (!process.env.VIP_FEED_URL || !process.env.VIP_FEED_TOKEN) return;
+  const { sync } = require('./lib/vip-sync');
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const directory = path.dirname(pickLogPath());
+      const rows = await publicResultRows({
+        rows: recordEligibility(await readPickLog()).eligible, root: reviewQueueRoot, directory
+      });
+      await sync({ rows, directory, cfg: {
+        guild: process.env.DISCORD_GUILD_ID, experts: [...new Set([expertPicksChannelId, ...exclusiveRecapWorkflow.source_channel_ids])],
+        writeups: [...new Set([...writeupChannelIds(), ...writeupRecapWorkflow.source_channel_ids])]
+      } });
+    } catch (error) {
+      console.error('VIP results sync held. Retrying in one minute.', error.name);
+    } finally { running = false; }
+  };
+  void run();
+  setInterval(() => void run(), 60000).unref();
+}
+
 function startPublicResultsSync() {
   const secret = process.env.FREE_PICK_SITE_PUBLISH_SECRET;
   if (!secret) {
@@ -3931,6 +3955,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   startFreePickResultReplies();
   startFreePickResultsSync();
   startPublicResultsSync();
+  startVipResultsSync();
   void startArbitragePaperTest().catch(error => console.error('Arbitrage paper test needs attention:', error.message));
   if (process.env.PRIVATE_EXCLUSIVE_IMPORT_FILE && process.env.PRIVATE_EXCLUSIVE_IMPORT_DATE) {
     void import('../scripts/import-manual-exclusives.mjs')
